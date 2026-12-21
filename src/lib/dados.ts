@@ -71,7 +71,7 @@ export async function carregarBase(cliente: SupabaseClient): Promise<BaseDados> 
     })),
     trocas_para_mim: (trocasParaMim.data ?? []) as TrocaParaMim[],
     configuracoes: Object.fromEntries((configuracoes.data ?? []).map((c) => [c.chave, c.valor])),
-    historico: (historico.data as LinhaHistorico[] ?? []).map((h) => resumirHistorico(h, base)),
+    historico: (historico.data as LinhaHistorico[] ?? []).map((h) => resumirHistorico(h, base)).filter((h): h is Historico => h !== null),
   };
 }
 
@@ -79,39 +79,73 @@ type Linha = Record<string, unknown>;
 const texto = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** Transforma a linha de histórico (tabela, antes, depois) numa frase para a tela */
-function resumirHistorico(h: LinhaHistorico, base: Omit<BaseDados, 'configuracoes' | 'historico' | 'trocas_para_mim'>): Historico {
+/** Campos que o banco preenche sozinho: mudar só eles não é uma alteração de verdade */
+const CAMPOS_AUTOMATICOS = ['atualizado_em', 'periodo'];
+
+/** Nomes (em português) dos campos do evento que aparecem no histórico quando mudam */
+const CAMPOS_DO_EVENTO: Record<string, string> = {
+  titulo: 'título', contratante_id: 'contratante', aniversariante: 'aniversariante', idade: 'idade',
+  tem_maquiagem: 'maquiagem', maquiagem_pessoas: 'pessoas na maquiagem', orientacoes: 'orientações',
+};
+
+function resumirHistorico(h: LinhaHistorico, base: Omit<BaseDados, 'configuracoes' | 'historico' | 'trocas_para_mim'>): Historico | null {
   const antes: Linha = h.antes ?? {};
   const depois: Linha = h.depois ?? {};
   const nomeProfissional = (id: unknown) => base.profissionais.find((p) => p.id === id)?.nome ?? 'Profissional';
+  const nomeLocal = (id: unknown) => base.locais.find((l) => l.id === id)?.nome ?? 'outro local';
+  const mudou = (campo: string) => JSON.stringify(antes[campo] ?? null) !== JSON.stringify(depois[campo] ?? null);
+  const evento = base.eventos.find((e) => e.id === h.evento_id);
   let descricao = 'Alteração registrada';
+
+  // Registros antigos em que só mudou algo automático (ex.: salvar sem alterar nada): não mostrar
+  if (h.acao === 'UPDATE' && !Object.keys({ ...antes, ...depois }).some((c) => !CAMPOS_AUTOMATICOS.includes(c) && mudou(c))) return null;
 
   switch (h.tabela) {
     case 'eventos':
       if (h.acao === 'INSERT') descricao = 'Evento criado';
-      else if (antes.inicio !== depois.inicio) {
+      else if (mudou('inicio')) {
         descricao = diaCurto(texto(antes.inicio)) === diaCurto(texto(depois.inicio))
           ? `Horário alterado de ${hora(texto(antes.inicio))} para ${hora(texto(depois.inicio))}`
           : `Remarcado de ${diaCurto(texto(antes.inicio))} para ${diaCurto(texto(depois.inicio))}, ${hora(texto(depois.inicio))}`;
-      } else if (antes.situacao !== depois.situacao) {
+      } else if (mudou('situacao')) {
         const situacao = ROTULO_SITUACAO[depois.situacao as keyof typeof ROTULO_SITUACAO] ?? texto(depois.situacao);
         descricao = depois.situacao === 'cancelado' ? `Evento cancelado: ${texto(depois.motivo_cancelamento)}` : `Situação: ${situacao}`;
-      } else descricao = 'Dados do evento atualizados';
+      } else {
+        const partes: string[] = [];
+        if (mudou('local_id')) partes.push(`Local alterado de ${nomeLocal(antes.local_id)} para ${nomeLocal(depois.local_id)}`);
+        const outros = Object.keys(CAMPOS_DO_EVENTO).filter(mudou).map((c) => CAMPOS_DO_EVENTO[c]);
+        if (outros.length) partes.push(`${partes.length ? 'alterados' : 'Alterado'}: ${outros.join(', ')}`);
+        if (!partes.length) return null; // só mudou algo interno (ex.: id do Google Agenda)
+        descricao = partes.join(' · ');
+      }
       break;
     case 'evento_escala':
       if (h.acao === 'INSERT') descricao = `${nomeProfissional(depois.profissional_id)} entrou na escala`;
-      else if (antes.ativo && !depois.ativo) descricao = `${nomeProfissional(depois.profissional_id)} saiu da escala`;
-      else descricao = 'Escala atualizada';
+      else if (antes.ativo && !depois.ativo) {
+        // o cancelamento do evento desativa a escala inteira e já tem a própria linha
+        if (evento?.situacao === 'cancelado') return null;
+        descricao = `${nomeProfissional(depois.profissional_id)} saiu da escala`;
+      } else if (!antes.ativo && depois.ativo) descricao = `${nomeProfissional(depois.profissional_id)} voltou para a escala`;
+      else descricao = `Escala de ${nomeProfissional(depois.profissional_id)} atualizada`;
       break;
     case 'reservas_veiculo':
-      descricao = h.acao === 'INSERT'
-        ? `Veículo reservado por ${nomeProfissional(depois.responsavel_id)}`
-        : 'Reserva do veículo alterada';
+      if (h.acao === 'INSERT') descricao = `Veículo reservado por ${nomeProfissional(depois.responsavel_id)}`;
+      else if (antes.ativo && !depois.ativo) {
+        if (evento?.situacao === 'cancelado') return null;
+        descricao = 'Reserva do veículo cancelada';
+      } else if (!antes.devolvido_em && depois.devolvido_em) descricao = 'Veículo devolvido';
+      else descricao = 'Reserva do veículo alterada';
       break;
     case 'evento_financeiro':
-      descricao = `Valor contratado: ${moeda(Number(depois.valor_contratado ?? 0))}`;
+      if (h.acao === 'UPDATE' && mudou('valor_contratado')) {
+        descricao = `Valor contratado alterado de ${moeda(Number(antes.valor_contratado ?? 0))} para ${moeda(Number(depois.valor_contratado ?? 0))}`;
+      } else if (h.acao === 'UPDATE') descricao = 'Observações do financeiro alteradas';
+      else descricao = `Valor contratado: ${moeda(Number(depois.valor_contratado ?? 0))}`;
       break;
     case 'recebimentos':
-      descricao = `Recebimento de ${moeda(Number(depois.valor ?? 0))}`;
+      descricao = h.acao === 'UPDATE' && mudou('valor')
+        ? `Recebimento alterado de ${moeda(Number(antes.valor ?? 0))} para ${moeda(Number(depois.valor ?? 0))}`
+        : h.acao === 'UPDATE' ? 'Recebimento alterado' : `Recebimento de ${moeda(Number(depois.valor ?? 0))}`;
       break;
     case 'pagamentos_profissionais':
       descricao = depois.cancelado_em && !antes.cancelado_em
