@@ -136,7 +136,7 @@ function CamposEquipe({ d }: { d: ReturnType<typeof useDadosEquipe> }) {
       {d.funcoes.includes('artista') && (
         <SeletorMultiplo
           rotulo="Personagens que pode fazer"
-          opcoes={db.personagens.filter((p) => p.ativo || d.personagens.includes(p.id)).map((p) => ({ valor: p.id, texto: p.nome }))}
+          opcoes={db.personagens.filter((p) => p.ativo || d.personagens.includes(p.id)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((p) => ({ valor: p.id, texto: p.nome }))}
           marcados={d.personagens} onMudar={d.setPersonagens}
           vazio="Nenhum personagem cadastrado ainda."
         />
