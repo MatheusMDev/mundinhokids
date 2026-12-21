@@ -30,10 +30,16 @@ const TIPOS_FANTASIAS: { tipo: Notificacao['tipo']; titulo: string; texto: strin
 export const TIPOS_GESTAO_IDS = new Set(TIPOS_GESTAO.map(({ tipo }) => tipo));
 const CHAVE_VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
 
-function chaveVapid(chave: string) {
-  const preenchida = `${chave}${'='.repeat((4 - (chave.length % 4)) % 4)}`.replace(/-/g, '+').replace(/_/g, '/');
-  const binario = atob(preenchida);
-  return Uint8Array.from(binario, (caractere) => caractere.charCodeAt(0));
+/** Chave pública VAPID válida: 65 bytes, começando em 0x04 (ponto P-256 sem compressão). */
+function chaveVapidValida(chave: string) {
+  try {
+    const limpa = chave.trim();
+    const preenchida = `${limpa}${'='.repeat((4 - (limpa.length % 4)) % 4)}`.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(preenchida), (caractere) => caractere.charCodeAt(0));
+    return bytes.length === 65 && bytes[0] === 4 ? bytes : null;
+  } catch {
+    return null;
+  }
 }
 
 export function PreferenciasNotificacao() {
@@ -81,8 +87,12 @@ export function PreferenciasNotificacao() {
     try {
       const permissao = await Notification.requestPermission();
       if (permissao !== 'granted') return setMensagem('Permissão não concedida. Você ainda pode consultar a central.');
-      const registro = await navigator.serviceWorker.register('/sw.js');
-      const inscricao = await registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveVapid(CHAVE_VAPID) });
+      const chave = chaveVapidValida(CHAVE_VAPID);
+      if (!chave) return setMensagem('A chave de notificações do sistema está inválida. Avise quem cuida do sistema.');
+      await navigator.serviceWorker.register('/sw.js');
+      // O subscribe só funciona depois que o service worker está ativo
+      const registro = await navigator.serviceWorker.ready;
+      const inscricao = await registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave });
       await salvarInscricaoPush(cliente, inscricao.toJSON());
       setPushStatus('ativo');
       setMensagem('Notificações desktop ativadas.');
