@@ -1,5 +1,6 @@
 // Verifica os avisos automáticos num Postgres embutido (PGlite), sem Supabase.
-// Hoje cobre o aviso de conferência das fantasias depois de uma festa.
+// Cobre o aviso de conferência das fantasias depois de uma festa e o aviso
+// de mudança de data/local do evento.
 //
 //   npm run notificacoes:verificar
 
@@ -172,6 +173,61 @@ await teste('ninguém logado consegue disparar os avisos direto', () => isolado(
 
 await teste('a pessoa pode desligar esse aviso nas preferências', () => isolado(async (tx) => {
   await tx.exec(`insert into notificacao_preferencias (usuario_id, tipo, ativa) values ('${LOGIN.paula}', 'conferencia_fantasias', false)`);
+}));
+
+console.log('\nAviso de mudança de data e local do evento\n');
+
+const BRUNO_PROF = 'a0000000-0000-0000-0000-000000000007';
+const OUTRO_LOCAL = 'd0000000-0000-0000-0000-000000000002'; // Buffet Pula-Pula
+const festaDoBruno = FESTA_BASE + festa(`now() + interval '2 days'`, `now() + interval '2 days' + interval '3 hours'`) + `
+  insert into evento_escala (evento_id, profissional_id, funcao) values ('${FESTA}', '${BRUNO_PROF}', 'produtor');
+  delete from notificacoes where evento_id = '${FESTA}';
+  set local app.uid = '${LOGIN.gerente}';`;
+const alterados = async (tx) => (await tx.query(`select mensagem from notificacoes
+  where tipo = 'alterado' and evento_id = '${FESTA}' and usuario_id = '${LOGIN.bruno}'`)).rows;
+
+await teste('mudar só o local avisa quem está na escala, dizendo o novo local', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `update eventos set local_id = '${OUTRO_LOCAL}' where id = '${FESTA}';`);
+  const linhas = await alterados(tx);
+  if (linhas.length !== 1) throw new Error(`esperado 1 aviso, vieram ${linhas.length}`);
+  if (linhas[0].mensagem !== 'Local alterado: Buffet Pula-Pula — Festa do Teste') throw new Error(`mensagem: ${linhas[0].mensagem}`);
+}));
+
+await teste('mudar só o horário continua avisando, com a mensagem padrão', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `select set_config('app.remarcacao', 'on', true); update eventos set inicio = inicio + interval '1 hour', fim = fim + interval '1 hour' where id = '${FESTA}';`);
+  const linhas = await alterados(tx);
+  if (linhas.length !== 1) throw new Error(`esperado 1 aviso, vieram ${linhas.length}`);
+  if (linhas[0].mensagem !== null) throw new Error(`mensagem deveria ser vazia: ${linhas[0].mensagem}`);
+}));
+
+await teste('mudar horário e local juntos gera um aviso só', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `select set_config('app.remarcacao', 'on', true); update eventos set local_id = '${OUTRO_LOCAL}', inicio = inicio + interval '1 hour', fim = fim + interval '1 hour' where id = '${FESTA}';`);
+  const linhas = await alterados(tx);
+  if (linhas.length !== 1) throw new Error(`esperado 1 aviso, vieram ${linhas.length}`);
+  if (linhas[0].mensagem !== 'Data e local alterados: Buffet Pula-Pula — Festa do Teste') throw new Error(`mensagem: ${linhas[0].mensagem}`);
+}));
+
+await teste('editar outra coisa (orientações) não avisa', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `update eventos set orientacoes = 'Chegar cedo' where id = '${FESTA}';`);
+  if ((await alterados(tx)).length !== 0) throw new Error('avisou sem mudar data nem local');
+}));
+
+await teste('salvar o evento com o mesmo local não avisa', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `update eventos set local_id = local_id where id = '${FESTA}';`);
+  if ((await alterados(tx)).length !== 0) throw new Error('avisou sem mudança');
+}));
+
+await teste('quem saiu da escala não recebe o aviso de local', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `update evento_escala set ativo = false where evento_id = '${FESTA}' and profissional_id = '${BRUNO_PROF}';
+    delete from notificacoes where evento_id = '${FESTA}';
+    update eventos set local_id = '${OUTRO_LOCAL}' where id = '${FESTA}';`);
+  if ((await alterados(tx)).length !== 0) throw new Error('avisou quem já saiu');
+}));
+
+await teste('cancelar o evento continua liberando a escala, sem aviso de alteração', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `update eventos set situacao = 'cancelado', motivo_cancelamento = 'teste' where id = '${FESTA}';`);
+  if ((await alterados(tx)).length !== 0) throw new Error('avisou alteração ao cancelar');
+  if (await qtd(tx, `select count(*) as n from evento_escala where evento_id = '${FESTA}' and ativo`) !== 0) throw new Error('escala não foi liberada');
 }));
 
 console.log(`\n${passaram} testes passaram, ${falharam} falharam`);
