@@ -247,7 +247,7 @@ export function FormEscala({ evento, onFechar }: { evento: Evento; onFechar: () 
           {(id) => (
             <select id={id} value={personagem} onChange={(e) => { setPersonagem(e.target.value); setProfissional(''); }}>
               <option value="">Escolha…</option>
-              {db.personagens.filter((p) => p.ativo).map((p) => {
+              {db.personagens.filter((p) => p.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((p) => {
                 const motivo = ocupacao.personagem(p.id);
                 return <option key={p.id} value={p.id} disabled={!!motivo}>{p.nome}{motivo ? ` (${motivo})` : ''}</option>;
               })}
