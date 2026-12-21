@@ -1295,7 +1295,8 @@ h3 { font-size: 15px; font-weight: 800; }
 .login-cabecalho > p:last-child { margin: 8px 0 0; color: var(--texto-suave); line-height: 1.5; }
 .login-campos { display: flex; flex-direction: column; gap: 18px; }
 .campo-login { display: flex; flex-direction: column; gap: 7px; color: var(--texto); font-size: 13px; font-weight: 700; }
-.campo-login input { width: 100%; height: 48px; padding: 0 13px; border: 1px solid var(--borda); border-radius: 11px; background: var(--cartao); color: var(--texto); font: inherit; font-weight: 400; transition: border-color .2s, box-shadow .2s; }
+/* 16px evita o zoom automático do iPhone ao tocar no campo */
+.campo-login input { width: 100%; height: 48px; padding: 0 13px; border: 1px solid var(--borda); border-radius: 11px; background: var(--cartao); color: var(--texto); font: inherit; font-size: 16px; font-weight: 400; transition: border-color .2s, box-shadow .2s; }
 .campo-login input::placeholder { color: var(--texto-fraco); }
 .campo-login input:focus { outline: 0; border-color: var(--marca); box-shadow: 0 0 0 3px var(--marca-suave); }
 .campo-login input[aria-invalid='true'] { border-color: #d05959; }
@@ -1568,4 +1569,12 @@ h3 { font-size: 15px; font-weight: 800; }
   .configuracoes-rodape { align-items: stretch; }
   .configuracoes-rodape .erro { flex-basis: 100%; margin-right: 0; }
   .configuracoes-rodape .botao { width: 100%; }
+}
+
+/* Celular e tablet (toque): campos de texto com 16px. Abaixo disso o iPhone dá zoom
+   automático ao tocar no campo. !important porque vários campos têm tamanho próprio. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']):not([type='button']):not([type='submit']),
+  select,
+  textarea { font-size: 16px !important; }
 }
