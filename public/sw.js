@@ -1,3 +1,6 @@
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (evento) => evento.waitUntil(self.clients.claim()));
+
 self.addEventListener('push', (evento) => {
   const dados = evento.data?.json() ?? { title: 'Mundinho Kids', body: 'Você tem uma nova notificação.' };
   evento.waitUntil(self.registration.showNotification(dados.title, {

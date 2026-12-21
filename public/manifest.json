@@ -1,0 +1,14 @@
+{
+  "name": "Mundinho Kids",
+  "short_name": "Mundinho Kids",
+  "description": "Gestão de eventos e equipes do Mundinho Kids",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#c8177e",
+  "icons": [
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
