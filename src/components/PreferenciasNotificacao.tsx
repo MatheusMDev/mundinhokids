@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icone } from './Icone';
 import { useEstado } from '../lib/estado';
-import { salvarInscricaoPush, salvarPreferenciasNotificacao } from '../lib/acoes';
+import { inscricaoPushRegistrada, removerInscricaoPush, salvarInscricaoPush, salvarPreferenciasNotificacao } from '../lib/acoes';
 import type { Notificacao } from '../lib/tipos';
 import { prepararSom, tocarSomNotificacao } from '../lib/som';
 
@@ -17,7 +17,7 @@ export const TIPOS_EQUIPE: { tipo: Notificacao['tipo']; titulo: string; texto: s
 
 const TIPOS_GESTAO: { tipo: Notificacao['tipo']; titulo: string; texto: string }[] = [
   { tipo: 'despesa_aprovacao', titulo: 'Despesas para aprovar', texto: 'Quando uma despesa ultrapassar o limite configurado.' },
-  { tipo: 'evento_gestao', titulo: 'Mudanças em eventos', texto: 'Quando um evento for cancelado ou remarcado.' },
+  { tipo: 'evento_gestao', titulo: 'Mudanças em eventos', texto: 'Quando um evento for cancelado, remarcado ou mudar de local.' },
   { tipo: 'pendencia_operacional', titulo: 'Pendências de equipe', texto: 'Quando um evento próximo estiver sem equipe escalada.' },
   { tipo: 'resumo_diario', titulo: 'Resumo diário', texto: 'Uma visão diária dos eventos previstos para a semana.' },
 ];
@@ -61,7 +61,16 @@ export function PreferenciasNotificacao() {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) return setPushStatus('indisponivel');
       try {
         const registro = await navigator.serviceWorker.ready;
-        if (await registro.pushManager.getSubscription()) setPushStatus('ativo');
+        const atual = await registro.pushManager.getSubscription();
+        if (!atual) return;
+        // O navegador pode ter a inscrição sem o servidor conhecer (falha ao salvar, ou aparelho usado em outra conta)
+        try {
+          if (!(await inscricaoPushRegistrada(cliente, atual.endpoint))) await salvarInscricaoPush(cliente, atual.toJSON());
+          setPushStatus('ativo');
+        } catch {
+          setPushStatus('inativo');
+          setMensagem('Este aparelho não está registrado para o seu login (pode estar ligado a outra conta). Toque em Ativar para registrar de novo.');
+        }
       } catch {
         setPushStatus('erro');
       }
@@ -92,6 +101,12 @@ export function PreferenciasNotificacao() {
       await navigator.serviceWorker.register('/sw.js');
       // O subscribe só funciona depois que o service worker está ativo
       const registro = await navigator.serviceWorker.ready;
+      // Começa do zero: uma inscrição antiga pode estar ligada a outra conta e travar o salvamento
+      const antiga = await registro.pushManager.getSubscription();
+      if (antiga) {
+        await removerInscricaoPush(cliente, antiga.endpoint).catch(() => undefined);
+        await antiga.unsubscribe();
+      }
       const inscricao = await registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave });
       await salvarInscricaoPush(cliente, inscricao.toJSON());
       setPushStatus('ativo');

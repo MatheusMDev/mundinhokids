@@ -572,6 +572,17 @@ export async function salvarInscricaoPush(c: Cliente, inscricao: PushSubscriptio
   }, { onConflict: 'endpoint' }));
 }
 
+/** O servidor conhece este aparelho para o login atual? (o navegador pode ter a inscrição sem o banco ter) */
+export async function inscricaoPushRegistrada(c: Cliente, endpoint: string) {
+  const linhas = ok(await c.from('push_inscricoes').select('id').eq('endpoint', endpoint).limit(1)) as unknown[];
+  return linhas.length > 0;
+}
+
+/** Remove do servidor a inscrição deste aparelho (só enxerga as do próprio login) */
+export async function removerInscricaoPush(c: Cliente, endpoint: string) {
+  ok(await c.from('push_inscricoes').delete().eq('endpoint', endpoint));
+}
+
 // ---------------------------------------------------------------------
 // Logins (Edge Function "usuarios": a chave de administrador fica no servidor)
 // ---------------------------------------------------------------------
