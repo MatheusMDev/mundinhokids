@@ -230,5 +230,40 @@ await teste('cancelar o evento continua liberando a escala, sem aviso de altera�
   if (await qtd(tx, `select count(*) as n from evento_escala where evento_id = '${FESTA}' and ativo`) !== 0) throw new Error('escala não foi liberada');
 }));
 
+console.log('\nAviso de mudança de local para a gestão\n');
+
+const gestao = async (tx, login) => (await tx.query(`select mensagem from notificacoes
+  where tipo = 'evento_gestao' and evento_id = '${FESTA}' and usuario_id = '${login}' order by mensagem`)).rows.map((l) => l.mensagem);
+
+await teste('mudar o local avisa a gerência, dizendo o novo local', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `update eventos set local_id = '${OUTRO_LOCAL}' where id = '${FESTA}';`);
+  const m = await gestao(tx, LOGIN.gerente);
+  if (m.length !== 1 || m[0] !== 'Local alterado: Buffet Pula-Pula — Festa do Teste') throw new Error(`avisos: ${JSON.stringify(m)}`);
+}));
+
+await teste('quem está só na escala (produtor) não recebe o aviso de gestão', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `update eventos set local_id = '${OUTRO_LOCAL}' where id = '${FESTA}';`);
+  if ((await gestao(tx, LOGIN.bruno)).length !== 0) throw new Error('produtor recebeu aviso de gestão');
+}));
+
+await teste('remarcar continua avisando a gerência como "Evento remarcado"', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `select set_config('app.remarcacao', 'on', true);
+    update eventos set inicio = inicio + interval '1 hour', fim = fim + interval '1 hour' where id = '${FESTA}';`);
+  const m = await gestao(tx, LOGIN.gerente);
+  if (m.length !== 1 || m[0] !== 'Evento remarcado: Festa do Teste') throw new Error(`avisos: ${JSON.stringify(m)}`);
+}));
+
+await teste('editar orientações ou salvar com o mesmo local não avisa a gerência', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `update eventos set orientacoes = 'Chegar cedo' where id = '${FESTA}';
+    update eventos set local_id = local_id where id = '${FESTA}';`);
+  if ((await gestao(tx, LOGIN.gerente)).length !== 0) throw new Error('avisou sem mudança');
+}));
+
+await teste('cancelar continua avisando a gerência só do cancelamento', () => isolado(async (tx) => {
+  await tx.exec(festaDoBruno + `update eventos set situacao = 'cancelado', motivo_cancelamento = 'teste' where id = '${FESTA}';`);
+  const m = await gestao(tx, LOGIN.gerente);
+  if (m.length !== 1 || m[0] !== 'Evento cancelado: Festa do Teste') throw new Error(`avisos: ${JSON.stringify(m)}`);
+}));
+
 console.log(`\n${passaram} testes passaram, ${falharam} falharam`);
 if (falharam) process.exit(1);
