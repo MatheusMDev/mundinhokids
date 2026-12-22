@@ -31,6 +31,8 @@ const MIGRACOES = [
   'migrations/20261113000002_multas_cancelamento.sql',
   'migrations/20261113000003_observacoes_artistas_eventos.sql',
   'migrations/20261222000001_artista_marca_personagens.sql',
+  'migrations/20261222000002_excluir_contratante.sql',
+  'migrations/20261222000003_excluir_local.sql',
 ];
 
 const pasta = (arquivo) => fileURLToPath(new URL(`../${arquivo}`, import.meta.url));
@@ -456,6 +458,37 @@ await teste('artista não desmarca personagem de outra pessoa', () => como(ID.an
 await teste('quem não é artista não marca personagem', () =>
   esperaErro(como(ID.bruno, (tx) => tx.query(marcar(BRUNO))), 'row-level security'));
 await db.exec(`delete from personagens where id = '${PERSONAGEM_NOVO}'`);
+
+const SEM_EVENTO = '40000000-0000-0000-0000-000000000077';
+await db.exec(`insert into contratantes (id, nome) values ('${SEM_EVENTO}', 'Sem evento');
+  insert into contratantes_notas (contratante_id, observacoes) values ('${SEM_EVENTO}', 'nota')`);
+const apagar = (tx, id) => tx.query(`delete from contratantes where id = '${id}'`);
+
+await teste('gestão exclui contratante sem evento, junto com a nota', () => como(ID.diretora, async (tx) => {
+  if ((await apagar(tx, SEM_EVENTO)).affectedRows !== 1) throw new Error('não excluiu');
+  const n = await qtd(tx, `select count(*) as n from contratantes_notas where contratante_id = '${SEM_EVENTO}'`);
+  if (n) throw new Error('a nota ficou');
+}));
+await teste('contratante com evento não pode ser excluído', () =>
+  esperaErro(como(ID.diretora, (tx) => apagar(tx, '40000000-0000-0000-0000-000000000001')), 'foreign key'));
+await teste('equipe não exclui contratante', () => como(ID.ana, async (tx) => {
+  if ((await apagar(tx, SEM_EVENTO)).affectedRows) throw new Error('excluiu');
+}));
+await db.exec(`delete from contratantes where id = '${SEM_EVENTO}'`);
+
+const LOCAL_LIVRE = '50000000-0000-0000-0000-000000000077';
+await db.exec(`insert into locais (id, nome) values ('${LOCAL_LIVRE}', 'Sem evento')`);
+const apagarLocal = (tx, id) => tx.query(`delete from locais where id = '${id}'`);
+
+await teste('gestão exclui local sem evento', () => como(ID.diretora, async (tx) => {
+  if ((await apagarLocal(tx, LOCAL_LIVRE)).affectedRows !== 1) throw new Error('não excluiu');
+}));
+await teste('local com evento não pode ser excluído', () =>
+  esperaErro(como(ID.diretora, (tx) => apagarLocal(tx, '50000000-0000-0000-0000-000000000001')), 'foreign key'));
+await teste('equipe não exclui local', () => como(ID.ana, async (tx) => {
+  if ((await apagarLocal(tx, LOCAL_LIVRE)).affectedRows) throw new Error('excluiu');
+}));
+await db.exec(`delete from locais where id = '${LOCAL_LIVRE}'`);
 
 await teste('elegibilidade exclui login inativo, mas mantém profissional legítimo sem login', () => isolado(async (tx) => {
   await tx.exec(`update usuarios set ativo = false where id = '${ID.bia}';

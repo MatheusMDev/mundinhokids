@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Campo, Dialogo, Linha, Marcador, SeletorData, SeletorOpcao } from './Formulario';
 import { useEstado } from '../lib/estado';
 import {
-  salvarContratante, salvarFantasia, salvarLocal, salvarPersonagem, salvarVeiculo, vazioParaNulo,
+  excluirContratante, excluirLocal, salvarContratante, salvarFantasia, salvarLocal, salvarPersonagem, salvarVeiculo, vazioParaNulo,
 } from '../lib/acoes';
 import { deCampos, paraCampos } from '../lib/formato';
 import type {
@@ -144,11 +144,24 @@ export function FormFantasia({ item, onFechar }: Props<Fantasia>) {
 // ---------------------------------------------------------------------
 
 export function FormContratante({ item, onFechar }: Props<Contratante>) {
-  const { db, cliente, executar } = useEstado();
+  const { db, cliente, executar, permissoes } = useEstado();
+  const [excluindo, setExcluindo] = useState(false);
+  const eventos = item ? db.eventos.filter((e) => e.contratante_id === item.id).length : 0;
   const [nome, setNome] = useState(item?.nome ?? '');
   const [telefone, setTelefone] = useState(item?.telefone ?? '');
   const [email, setEmail] = useState(item?.email ?? '');
   const [nota, setNota] = useState(item ? db.contratantes_notas.find((n) => n.contratante_id === item.id)?.observacoes ?? '' : '');
+
+  if (item && excluindo) {
+    return (
+      <Dialogo
+        key="excluir" titulo="Excluir contratante" textoSalvar="Excluir de vez" perigo onFechar={onFechar}
+        onSalvar={() => executar(() => excluirContratante(cliente, item.id), `Contratante ${item.nome} excluído.`)}
+      >
+        <p style={{ margin: 0 }}>Excluir o cadastro de <strong>{item.nome}</strong>? Isso não pode ser desfeito.</p>
+      </Dialogo>
+    );
+  }
 
   return (
     <Dialogo
@@ -172,6 +185,14 @@ export function FormContratante({ item, onFechar }: Props<Contratante>) {
       <Campo rotulo="Observações internas" dica="A equipe dos eventos não vê.">
         {(id) => <textarea id={id} value={nota} onChange={(e) => setNota(e.target.value)} />}
       </Campo>
+      {item && permissoes.gestao && (
+        <div style={{ borderTop: '1px solid var(--borda)', paddingTop: 14 }}>
+          <button type="button" className="botao perigo" onClick={() => setExcluindo(true)} disabled={eventos > 0}>Excluir contratante</button>
+          <small className="suave" style={{ display: 'block', marginTop: 6 }}>
+            {eventos > 0 ? `Não dá para excluir: há ${eventos} evento(s) deste contratante, e o histórico precisa dele.` : 'Só para contratantes sem eventos.'}
+          </small>
+        </div>
+      )}
     </Dialogo>
   );
 }
@@ -179,7 +200,9 @@ export function FormContratante({ item, onFechar }: Props<Contratante>) {
 // ---------------------------------------------------------------------
 
 export function FormLocal({ item, onFechar }: Props<Local>) {
-  const { cliente, executar } = useEstado();
+  const { db, cliente, executar, permissoes } = useEstado();
+  const [excluindo, setExcluindo] = useState(false);
+  const eventos = item ? db.eventos.filter((e) => e.local_id === item.id).length : 0;
   const [nome, setNome] = useState(item?.nome ?? '');
   const [tipo, setTipo] = useState(item?.tipo ?? 'buffet');
   const [endereco, setEndereco] = useState(item?.endereco ?? '');
@@ -187,6 +210,17 @@ export function FormLocal({ item, onFechar }: Props<Local>) {
   const [link, setLink] = useState(item?.link_localizacao ?? '');
   const [acesso, setAcesso] = useState(item?.orientacoes_acesso ?? '');
   const [ativo, setAtivo] = useState(item?.ativo ?? true);
+
+  if (item && excluindo) {
+    return (
+      <Dialogo
+        key="excluir" titulo="Excluir local" textoSalvar="Excluir de vez" perigo onFechar={onFechar}
+        onSalvar={() => executar(() => excluirLocal(cliente, item.id), `Local ${item.nome} excluído.`)}
+      >
+        <p style={{ margin: 0 }}>Excluir o cadastro de <strong>{item.nome}</strong>? Isso não pode ser desfeito.</p>
+      </Dialogo>
+    );
+  }
 
   return (
     <Dialogo
@@ -222,6 +256,14 @@ export function FormLocal({ item, onFechar }: Props<Local>) {
         {(id) => <textarea id={id} value={acesso} onChange={(e) => setAcesso(e.target.value)} />}
       </Campo>
       {item && <Marcador texto="Ativo" marcado={ativo} onMudar={setAtivo} />}
+      {item && permissoes.gestao && (
+        <div style={{ borderTop: '1px solid var(--borda)', paddingTop: 14 }}>
+          <button type="button" className="botao perigo" onClick={() => setExcluindo(true)} disabled={eventos > 0}>Excluir local</button>
+          <small className="suave" style={{ display: 'block', marginTop: 6 }}>
+            {eventos > 0 ? `Não dá para excluir: há ${eventos} evento(s) neste local. Se não for mais usado, desmarque “Ativo”.` : 'Só para locais sem eventos.'}
+          </small>
+        </div>
+      )}
     </Dialogo>
   );
 }
