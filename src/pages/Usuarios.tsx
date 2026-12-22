@@ -135,7 +135,7 @@ function CamposEquipe({ d }: { d: ReturnType<typeof useDadosEquipe> }) {
       </small>
       {d.funcoes.includes('artista') && (
         <SeletorMultiplo
-          rotulo="Personagens que pode fazer"
+          rotulo="Personagens que pode fazer" pesquisavel
           opcoes={db.personagens.filter((p) => p.ativo || d.personagens.includes(p.id)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((p) => ({ valor: p.id, texto: p.nome }))}
           marcados={d.personagens} onMudar={d.setPersonagens}
           vazio="Nenhum personagem cadastrado ainda."
@@ -487,6 +487,7 @@ export function Usuarios() {
   const busca = parametros.get('busca') ?? '';
   const perfilFiltro = parametros.get('perfil') ?? '';
   const situacaoFiltro = (parametros.get('situacao') ?? '') as FiltroSituacao;
+  const ordem = parametros.get('ordem') ?? '';
   const pagina = Number(parametros.get('pagina')) || 1;
   const alterar = (nome: string, valor: string) => {
     const novos = new URLSearchParams(parametros);
@@ -510,6 +511,9 @@ export function Usuarios() {
   const filtrados = todos.filter((u) => (!termo || semAcentos(`${u.nome} ${u.email} ${profissionalDe(u.id)?.nome ?? ''}`).includes(termo))
     && (!perfilFiltro || u.perfil === perfilFiltro)
     && passaSituacao(u, situacaoFiltro));
+  // Sem escolha, vale a ordem de "todos": ativos primeiro, depois perfil e nome
+  if (ordem === 'az') filtrados.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  if (ordem === 'za') filtrados.sort((a, b) => b.nome.localeCompare(a.nome, 'pt-BR'));
   const { itens: lista, atual, totalPaginas } = paginar(filtrados, pagina, POR_PAGINA);
 
   return (
@@ -548,6 +552,10 @@ export function Usuarios() {
               label="Situação" icon="lista" value={situacaoFiltro} onChange={(valor) => alterar('situacao', valor)}
               options={SITUACOES_FILTRO.filter((f) => permissoes.gestao || !f.precisaLogins)
                 .map((f) => [f.valor, f.valor ? f.texto : 'Todas as situações'] as [string, string])}
+            />
+            <SeletorFiltro
+              label="Ordenar" icon="lista" value={ordem} onChange={(valor) => alterar('ordem', valor)}
+              options={[['', 'Por perfil'], ['az', 'Nome (A–Z)'], ['za', 'Nome (Z–A)']]}
             />
           </section>
 

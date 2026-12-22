@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { diasDoMes, mesSeguinte, type Mes } from './Calendario';
 import { Icone } from './Icone';
-import { mesAno } from '../lib/formato';
+import { mesAno, semAcentos } from '../lib/formato';
 
 interface PropsDialogo {
   titulo: string;
@@ -97,10 +97,15 @@ export function Linha({ children }: { children: ReactNode }) {
 
 interface Opcao { valor: string; texto: string; desativada?: boolean; detalhe?: string }
 
-export function SeletorMultiplo({ rotulo, opcoes, marcados, onMudar, vazio }: {
+export function SeletorMultiplo({ rotulo, opcoes, marcados, onMudar, vazio, pesquisavel }: {
   rotulo: string; opcoes: Opcao[]; marcados: string[]; onMudar: (v: string[]) => void; vazio?: string;
+  /** Mostra um campo para filtrar as opções digitando */
+  pesquisavel?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
+  const [busca, setBusca] = useState('');
+  const termo = semAcentos(busca.trim());
+  const visiveis = termo ? opcoes.filter((opcao) => semAcentos(opcao.texto).includes(termo)) : opcoes;
   const ref = useRef<HTMLFieldSetElement>(null);
   const selecionados = opcoes.filter((opcao) => marcados.includes(opcao.valor)).map((opcao) => opcao.texto);
 
@@ -115,13 +120,26 @@ export function SeletorMultiplo({ rotulo, opcoes, marcados, onMudar, vazio }: {
   return (
     <fieldset ref={ref} className={`campo largo seletor-multiplo${aberto ? ' aberto' : ''}`}>
       <legend>{rotulo}</legend>
-      <button type="button" className="seletor-multiplo-botao" aria-haspopup="listbox" aria-expanded={aberto} onClick={() => setAberto((atual) => !atual)} onKeyDown={(evento) => { if (evento.key === 'Escape') setAberto(false); }}>
+      <button type="button" className="seletor-multiplo-botao" aria-haspopup="listbox" aria-expanded={aberto} onClick={() => { setBusca(''); setAberto((atual) => !atual); }} onKeyDown={(evento) => { if (evento.key === 'Escape') setAberto(false); }}>
         <span>{selecionados.length ? selecionados.join(', ') : opcoes.length ? `Selecione ${rotulo.toLowerCase()}` : (vazio ?? 'Nenhuma opção.')}</span>
         <i aria-hidden="true" />
       </button>
       {aberto && opcoes.length > 0 && (
         <div className="seletor-multiplo-menu" role="listbox" aria-label={rotulo}>
-          {opcoes.map((opcao) => (
+          {pesquisavel && (
+            <input
+              type="search" className="seletor-multiplo-busca" value={busca} autoFocus
+              placeholder="Digite para buscar" aria-label={`Buscar em ${rotulo.toLowerCase()}`}
+              onChange={(evento) => setBusca(evento.target.value)}
+              onKeyDown={(evento) => {
+                // Enter não pode salvar o formulário, nem Esc fechar a janela
+                if (evento.key === 'Enter') evento.preventDefault();
+                if (evento.key === 'Escape') { evento.preventDefault(); setAberto(false); }
+              }}
+            />
+          )}
+          {!visiveis.length && <small className="suave">Nada encontrado.</small>}
+          {visiveis.map((opcao) => (
             <label key={opcao.valor} className={opcao.desativada ? 'desativada' : ''}>
               <input
                 type="checkbox"
