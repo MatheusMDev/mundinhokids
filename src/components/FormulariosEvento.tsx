@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Campo, Dialogo, Linha, Marcador } from './Formulario';
-import { FormContratante } from './FormulariosCadastro';
+import { FormContratante, FormLocal } from './FormulariosCadastro';
 import { useEstado } from '../lib/estado';
 import { disponibilidadeNoEvento } from './DisponibilidadeSemanal';
 import { cancelarEvento, escalar, remarcarEvento, salvarEvento, tirarDaEscala, vazioParaNulo } from '../lib/acoes';
@@ -63,6 +63,18 @@ export function FormEvento({ item, onFechar }: { item?: Evento; onFechar: () => 
       idsAntes.current = null;
     }
   }, [db.contratantes]);
+
+  // O mesmo para o local (buffet, casa, escola…)
+  const [novoLocal, setNovoLocal] = useState(false);
+  const locaisAntes = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!locaisAntes.current) return;
+    const novo = db.locais.find((l) => !locaisAntes.current!.has(l.id));
+    if (novo) {
+      setLocal(novo.id);
+      locaisAntes.current = null;
+    }
+  }, [db.locais]);
 
   // Nome sugerido a partir do aniversariante
   function mudarAniversariante(nome: string) {
@@ -127,10 +139,16 @@ export function FormEvento({ item, onFechar }: { item?: Evento; onFechar: () => 
           </Campo>
           <Campo rotulo="Local" obrigatorio>
             {(id) => (
-              <select id={id} value={local} onChange={(e) => setLocal(e.target.value)} required>
-                <option value="">Escolha…</option>
-                {db.locais.filter((l) => l.ativo || l.id === local).map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
-              </select>
+              <div className="com-botao">
+                <select id={id} value={local} onChange={(e) => setLocal(e.target.value)} required>
+                  <option value="">Escolha…</option>
+                  {db.locais.filter((l) => l.ativo || l.id === local).map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
+                </select>
+                <button type="button" className="botao pequeno" onClick={() => {
+                  locaisAntes.current = new Set(db.locais.map((l) => l.id));
+                  setNovoLocal(true);
+                }}>Novo</button>
+              </div>
             )}
           </Campo>
         </Linha>
@@ -163,6 +181,7 @@ export function FormEvento({ item, onFechar }: { item?: Evento; onFechar: () => 
         )}
       </Dialogo>
       {novoContratante && <FormContratante onFechar={() => setNovoContratante(false)} />}
+      {novoLocal && <FormLocal onFechar={() => setNovoLocal(false)} />}
     </>
   );
 }
