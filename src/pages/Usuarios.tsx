@@ -10,6 +10,7 @@ import { Layout, MENU } from '../components/Layout';
 import { Icone } from '../components/Icone';
 import { Paginacao, paginar } from '../components/Paginacao';
 import { SeletorFiltro } from '../components/SeletorFiltro';
+import { SeletorBusca } from '../components/ListaBusca';
 import { Campo, Dialogo, Linha, Marcador, SeletorMultiplo } from '../components/Formulario';
 import { FUNCOES, mascaraTelefone } from '../components/FormulariosCadastro';
 import { NOME_PERFIL, TODAS, telaPermitida, telasPadrao, useEstado, type Tela } from '../lib/estado';
@@ -80,10 +81,10 @@ function CampoProfissional({ valor, onMudar, perfil, loginId }: {
         : 'Só profissionais sem acesso.'}
     >
       {(id) => (
-        <select id={id} value={valor} onChange={(e) => onMudar(e.target.value)}>
-          <option value="">Nenhum</option>
-          {livres.map((p) => <option key={p.id} value={p.id}>{p.nome}{p.ativo ? '' : ' (inativo)'}</option>)}
-        </select>
+        <SeletorBusca
+          id={id} rotulo="Profissional" valor={valor} onMudar={onMudar}
+          opcoes={[{ valor: '', texto: 'Nenhum' }, ...livres.map((p) => ({ valor: p.id, texto: `${p.nome}${p.ativo ? '' : ' (inativo)'}` }))]}
+        />
       )}
     </Campo>
   );
@@ -229,10 +230,10 @@ function FormNovoAcesso({ inicial, onFechar, onCriado }: { inicial: Inicial; onF
       {equipe && cadastro === 'existente' && (
         <Campo rotulo="Profissional" obrigatorio dica={existente ? `Funções: ${existente.funcoes.map((f) => FUNCOES.find((x) => x.valor === f)?.texto ?? f).join(', ')}.` : 'Só profissionais sem acesso.'}>
           {(id) => (
-            <select id={id} value={profissional} onChange={(e) => escolherProfissional(e.target.value)}>
-              <option value="">Escolha</option>
-              {livres.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-            </select>
+            <SeletorBusca
+              id={id} rotulo="Profissional" valor={profissional} onMudar={escolherProfissional}
+              opcoes={[{ valor: '', texto: 'Escolha' }, ...livres.map((p) => ({ valor: p.id, texto: p.nome }))]}
+            />
           )}
         </Campo>
       )}

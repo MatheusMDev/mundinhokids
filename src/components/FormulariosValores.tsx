@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Campo, Dialogo, Linha, Marcador, SeletorData, SeletorOpcao } from './Formulario';
+import { SeletorBusca } from './ListaBusca';
 import { useEstado } from '../lib/estado';
 import {
   abrirComprovanteDespesa, cancelarReserva, MAX_DESPESA_COMPROVANTE_BYTES, registrarDevolucao, salvarDespesa, salvarPagamentos, salvarRecebimento, salvarReserva, vazioParaNulo,
@@ -78,7 +79,7 @@ export function FormReserva({ evento, reserva, onFechar }: { evento?: Evento; re
       {eventoExibido && <div className="reserva-evento-contexto"><span>Evento da reserva</span><strong>{eventoExibido.titulo}</strong><small>{dataLonga(eventoExibido.inicio, false)} · {hora(eventoExibido.inicio)} às {hora(eventoExibido.fim)}</small></div>}
       <Linha>
         <SeletorOpcao rotulo="Veículo *" valor={veiculo} opcoes={veiculos.length ? veiculos.map((v) => [v.id, `${v.nome}${v.placa ? ` · ${v.placa}` : ''}`] as [string, string]) : [['', 'Nenhum veículo cadastrado']]} onMudar={setVeiculo} />
-        <SeletorOpcao rotulo="Responsável *" valor={responsavel} opcoes={[['', 'Escolha…'], ...(responsavelAnterior && responsavel === responsavelAnterior.id ? [[responsavelAnterior.id, `${responsavelAnterior.nome} (indisponível — vínculo atual)`] as [string, string]] : []), ...responsaveis.map((p) => [p.id, `${p.nome}${produtoresDoEvento.includes(p.id) ? ' (produz o evento)' : ''}`] as [string, string])]} onMudar={setResponsavel} disabled={!permissoes.operacao} />
+        <SeletorOpcao pesquisavel rotulo="Responsável *" valor={responsavel} opcoes={[['', 'Escolha…'], ...(responsavelAnterior && responsavel === responsavelAnterior.id ? [[responsavelAnterior.id, `${responsavelAnterior.nome} (indisponível — vínculo atual)`] as [string, string]] : []), ...responsaveis.map((p) => [p.id, `${p.nome}${produtoresDoEvento.includes(p.id) ? ' (produz o evento)' : ''}`] as [string, string])]} onMudar={setResponsavel} disabled={!permissoes.operacao} />
       </Linha>
       <Linha>
         <SeletorData rotulo="Retirada *" valor={dataRetirada} onMudar={setDataRetirada} />
@@ -303,11 +304,14 @@ export function FormDespesa({ evento, item, onFechar }: { evento?: Evento; item?
       </Campo>
       <Campo rotulo="Quem gastou">
         {(id) => (
-          <select id={id} value={responsavel} onChange={(e) => setResponsavel(e.target.value)}>
-            <option value="">Não informado</option>
-            {responsavelAnterior && <option value={responsavelAnterior.id} disabled>{responsavelAnterior.nome} (indisponível — vínculo atual)</option>}
-            {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-          </select>
+          <SeletorBusca
+            id={id} rotulo="Quem gastou" valor={responsavel} onMudar={setResponsavel}
+            opcoes={[
+              { valor: '', texto: 'Não informado' },
+              ...(responsavelAnterior ? [{ valor: responsavelAnterior.id, texto: `${responsavelAnterior.nome} (indisponível — vínculo atual)`, desativada: true }] : []),
+              ...pessoas.map((p) => ({ valor: p.id, texto: p.nome })),
+            ]}
+          />
         )}
       </Campo>
       <Campo rotulo="Link do comprovante" dica="Opcional se anexar o arquivo abaixo.">

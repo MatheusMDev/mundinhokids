@@ -42,7 +42,7 @@ export function FormAdicionalProdutor({ item, onFechar }: { item?: AdicionalProd
       }, arquivo, item?.foto_path), item ? 'Adicional atualizado.' : 'Adicional registrado.')}
     >
       <SeletorOpcao
-        rotulo="Produtor *"
+        pesquisavel rotulo="Produtor *"
         valor={produtor}
         opcoes={produtores.map((p) => [p.id, p.nome] as [string, string])}
         onMudar={setProdutor}

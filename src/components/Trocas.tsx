@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from 'react';
 import { Campo, Dialogo } from './Formulario';
+import { SeletorBusca } from './ListaBusca';
 import { useEstado } from '../lib/estado';
 import { buscarSubstitutos, desistirDaTroca, pedirTroca, responderTroca, vazioParaNulo } from '../lib/acoes';
 import { traduzirErro } from '../lib/erros';
@@ -54,10 +55,13 @@ export function FormPedirTroca({ evento, escala, personagem, onFechar }: {
       </p>
       <Campo rotulo="Quem assume" obrigatorio dica="Só aparecem artistas que fazem o personagem e estão livres no horário.">
         {(id) => (
-          <select id={id} value={substituto} onChange={(e) => setSubstituto(e.target.value)} disabled={!opcoes?.length} required>
-            <option value="">{opcoes === null ? 'Carregando…' : opcoes.length ? 'Escolha…' : 'Ninguém disponível'}</option>
-            {opcoes?.map((o) => <option key={o.profissional_id} value={o.profissional_id}>{o.nome}</option>)}
-          </select>
+          <SeletorBusca
+            id={id} rotulo="Quem assume" valor={substituto} onMudar={setSubstituto} disabled={!opcoes?.length}
+            opcoes={[
+              { valor: '', texto: opcoes === null ? 'Carregando…' : opcoes.length ? 'Escolha…' : 'Ninguém disponível' },
+              ...(opcoes ?? []).map((o) => ({ valor: o.profissional_id, texto: o.nome })),
+            ]}
+          />
         )}
       </Campo>
       {erroLista && <p className="erro">{erroLista}</p>}

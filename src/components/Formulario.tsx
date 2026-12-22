@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { diasDoMes, mesSeguinte, type Mes } from './Calendario';
 import { Icone } from './Icone';
+import { OpcoesComBusca } from './ListaBusca';
 import { mesAno, semAcentos } from '../lib/formato';
 
 interface PropsDialogo {
@@ -156,8 +157,8 @@ export function SeletorMultiplo({ rotulo, opcoes, marcados, onMudar, vazio, pesq
   );
 }
 
-export function SeletorOpcao({ rotulo, valor, opcoes, onMudar, disabled }: {
-  rotulo: string; valor: string; opcoes: [string, string][]; onMudar: (valor: string) => void; disabled?: boolean;
+export function SeletorOpcao({ rotulo, valor, opcoes, onMudar, disabled, pesquisavel }: {
+  rotulo: string; valor: string; opcoes: [string, string][]; onMudar: (valor: string) => void; disabled?: boolean; pesquisavel?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -176,7 +177,9 @@ export function SeletorOpcao({ rotulo, valor, opcoes, onMudar, disabled }: {
         <span>{selecionado}</span><i aria-hidden="true" />
       </button>
       {aberto && <div className="seletor-opcao-menu" role="listbox" aria-label={rotulo}>
-        {opcoes.map(([opcao, texto]) => <button key={opcao} type="button" role="option" aria-selected={opcao === valor} className={opcao === valor ? 'selecionado' : ''} onClick={() => { onMudar(opcao); setAberto(false); }}>{texto}</button>)}
+        {pesquisavel
+          ? <OpcoesComBusca rotulo={rotulo} opcoes={opcoes.map(([v, texto]) => ({ valor: v, texto }))} valor={valor} onFechar={() => setAberto(false)} onEscolher={(v) => { onMudar(v); setAberto(false); }} />
+          : opcoes.map(([opcao, texto]) => <button key={opcao} type="button" role="option" aria-selected={opcao === valor} className={opcao === valor ? 'selecionado' : ''} onClick={() => { onMudar(opcao); setAberto(false); }}>{texto}</button>)}
       </div>}
     </div>
   );

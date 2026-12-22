@@ -77,7 +77,7 @@ function FiltrosEventos({ eventos, db }: { eventos: ReturnType<typeof eventosOrd
       </label>
       <SeletorFiltro label="Mês" icon="calendario" value={mes} options={[[ '', 'Todos os meses' ], ...meses]} onChange={(valor) => alterar('mes', valor)} />
       <SeletorFiltro label="Situação" icon="lista" value={situacao} options={[[ '', 'Todas as situações' ], ...SITUACOES.map((valor) => [valor, ROTULO_SITUACAO[valor]] as [string, string])]} onChange={(valor) => alterar('situacao', valor)} />
-      <SeletorFiltro label="Buffet ou local" icon="local" value={local} options={[[ '', 'Todos os locais' ], ...locais]} onChange={(valor) => alterar('local', valor)} />
+      <SeletorFiltro pesquisavel label="Buffet ou local" icon="local" value={local} options={[[ '', 'Todos os locais' ], ...locais]} onChange={(valor) => alterar('local', valor)} />
     </section>
   );
 }
@@ -136,7 +136,7 @@ function FiltrosProfissionais({ db }: { db: ReturnType<typeof useEstado>['db'] }
         {busca && <button type="button" className="limpar-busca" onClick={() => alterar('busca', '')} aria-label="Limpar busca">×</button>}
       </label>
       <SeletorFiltro
-        label="Personagem"
+        pesquisavel label="Personagem"
         icon="pessoas"
         value={personagem}
         options={[['', 'Todos os personagens'], ...personagens.map((item) => [item.id, item.nome] as [string, string])]}

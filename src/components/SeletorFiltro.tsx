@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Icone, type NomeIcone } from './Icone';
+import { OpcoesComBusca } from './ListaBusca';
 
-export function SeletorFiltro({ label, icon, value, options, onChange }: {
+export function SeletorFiltro({ label, icon, value, options, onChange, pesquisavel }: {
   label: string;
   icon: NomeIcone;
   value: string;
   options: [string, string][];
   onChange: (value: string) => void;
+  pesquisavel?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -38,7 +40,12 @@ export function SeletorFiltro({ label, icon, value, options, onChange }: {
       </button>
       {aberto && (
         <div className="filtro-menu" role="listbox" aria-label={label}>
-          {options.map(([valor, rotulo]) => (
+          {pesquisavel ? (
+            <OpcoesComBusca
+              rotulo={label} opcoes={options.map(([valor, texto]) => ({ valor, texto }))} valor={value}
+              onFechar={() => setAberto(false)} onEscolher={(valor) => { onChange(valor); setAberto(false); }}
+            />
+          ) : options.map(([valor, rotulo]) => (
             <button
               key={valor}
               type="button"
