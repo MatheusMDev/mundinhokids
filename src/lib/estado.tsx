@@ -6,6 +6,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import type { BaseDados, PerfilAcesso } from './tipos';
 import type { PerfilTela } from './consultas';
 import { carregarBase } from './dados';
+import { criarRecarga, type Recarga } from './recarga';
 import { traduzirErro } from './erros';
 import { sairDesteAparelho, supabase } from './supabase';
 import { Login } from '../pages/Login';
@@ -193,7 +194,7 @@ function ProvedorSupabase({ cliente, children }: { cliente: SupabaseClient; chil
   /** Chegou pelo link de "esqueci minha senha": precisa criar a nova senha antes de usar o sistema */
   const [recuperando, setRecuperando] = useState(false);
   const { aviso, avisar } = useAviso();
-  const recargaAtual = useRef(0);
+  const recarga = useRef<Recarga | null>(null);
 
   useEffect(() => {
     cliente.auth.getSession().then(({ data }) => setSessao(data.session));
@@ -204,28 +205,30 @@ function ProvedorSupabase({ cliente, children }: { cliente: SupabaseClient; chil
     return () => data.subscription.unsubscribe();
   }, [cliente]);
 
-  const recarregar = useCallback(async () => {
-    const requisicao = ++recargaAtual.current;
-    try {
-      const novaBase = await carregarBase(cliente);
-      if (requisicao !== recargaAtual.current) return;
-      setErro(null);
-      setDb(novaBase);
-      setHoje(new Date().toISOString());
-    } catch (e) {
-      if (requisicao === recargaAtual.current) setErro(e instanceof Error ? e.message : String(e));
-    }
-  }, [cliente]);
+  const recarregar = useCallback(async () => { await recarga.current?.buscarAgora(); }, []);
 
   const uid = sessao?.user.id;
   useEffect(() => {
-    // Trocar/sair do login invalida respostas de consultas da sessão anterior.
-    recargaAtual.current++;
     setDb(null);
     setErro(null);
-    if (uid) void recarregar();
-    return () => { recargaAtual.current++; };
-  }, [uid, recarregar]);
+    if (!uid) return;
+    // Uma por login: trocar/sair invalida respostas de consultas da sessão anterior.
+    const atual = criarRecarga({
+      buscar: () => carregarBase(cliente),
+      aplicar: (novaBase) => {
+        setErro(null);
+        setDb(novaBase);
+        setHoje(new Date().toISOString());
+      },
+      falhar: (e) => setErro(e instanceof Error ? e.message : String(e)),
+    });
+    recarga.current = atual;
+    void atual.buscarAgora();
+    return () => {
+      atual.cancelar();
+      recarga.current = null;
+    };
+  }, [cliente, uid]);
 
   useEffect(() => {
     if (!uid) return;
@@ -233,16 +236,16 @@ function ProvedorSupabase({ cliente, children }: { cliente: SupabaseClient; chil
       .channel(`notificacoes-${uid}`)
       .on('postgres_changes', {
         event: 'INSERT', schema: 'public', table: 'notificacoes', filter: `usuario_id=eq.${uid}`,
-      }, () => { void recarregar(); })
+      }, () => { recarga.current?.avisoDeNovidade(); })
       .subscribe();
     return () => { void cliente.removeChannel(canal); };
-  }, [cliente, uid, recarregar]);
+  }, [cliente, uid]);
 
   // Exclusões e desativações feitas em outra aba/aparelho precisam chegar
   // também aos formulários que continuam abertos. O banco valida ao salvar.
   useEffect(() => {
     if (!uid) return;
-    const atualizar = () => { if (document.visibilityState === 'visible') void recarregar(); };
+    const atualizar = () => { if (document.visibilityState === 'visible') recarga.current?.periodica(); };
     window.addEventListener('focus', atualizar);
     document.addEventListener('visibilitychange', atualizar);
     const intervalo = window.setInterval(atualizar, 30_000);
@@ -251,7 +254,7 @@ function ProvedorSupabase({ cliente, children }: { cliente: SupabaseClient; chil
       document.removeEventListener('visibilitychange', atualizar);
       window.clearInterval(intervalo);
     };
-  }, [uid, recarregar]);
+  }, [uid]);
 
   const eu = db?.usuarios.find((u) => u.id === uid);
 
