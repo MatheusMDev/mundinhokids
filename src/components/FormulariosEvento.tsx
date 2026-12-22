@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Campo, Dialogo, Linha, Marcador } from './Formulario';
+import { SeletorBusca } from './ListaBusca';
 import { FormContratante, FormLocal } from './FormulariosCadastro';
 import { useEstado } from '../lib/estado';
 import { disponibilidadeNoEvento } from './DisponibilidadeSemanal';
@@ -126,10 +127,10 @@ export function FormEvento({ item, onFechar }: { item?: Evento; onFechar: () => 
           <Campo rotulo="Contratante" obrigatorio>
             {(id) => (
               <div className="com-botao">
-                <select id={id} value={contratante} onChange={(e) => setContratante(e.target.value)} required>
-                  <option value="">Escolha…</option>
-                  {[...db.contratantes].sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-                </select>
+                <SeletorBusca
+                  id={id} rotulo="Contratante" valor={contratante} onMudar={setContratante}
+                  opcoes={[{ valor: '', texto: 'Escolha…' }, ...[...db.contratantes].sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => ({ valor: c.id, texto: c.nome }))]}
+                />
                 <button type="button" className="botao pequeno" onClick={() => {
                   idsAntes.current = new Set(db.contratantes.map((c) => c.id));
                   setNovoContratante(true);
@@ -140,10 +141,10 @@ export function FormEvento({ item, onFechar }: { item?: Evento; onFechar: () => 
           <Campo rotulo="Local" obrigatorio>
             {(id) => (
               <div className="com-botao">
-                <select id={id} value={local} onChange={(e) => setLocal(e.target.value)} required>
-                  <option value="">Escolha…</option>
-                  {db.locais.filter((l) => l.ativo || l.id === local).map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
-                </select>
+                <SeletorBusca
+                  id={id} rotulo="Local" valor={local} onMudar={setLocal}
+                  opcoes={[{ valor: '', texto: 'Escolha…' }, ...db.locais.filter((l) => l.ativo || l.id === local).map((l) => ({ valor: l.id, texto: l.nome }))]}
+                />
                 <button type="button" className="botao pequeno" onClick={() => {
                   locaisAntes.current = new Set(db.locais.map((l) => l.id));
                   setNovoLocal(true);
@@ -264,13 +265,13 @@ export function FormEscala({ evento, onFechar }: { evento: Evento; onFechar: () 
       {funcao === 'artista' && (
         <Campo rotulo="Personagem" obrigatorio>
           {(id) => (
-            <select id={id} value={personagem} onChange={(e) => { setPersonagem(e.target.value); setProfissional(''); }}>
-              <option value="">Escolha…</option>
-              {db.personagens.filter((p) => p.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((p) => {
+            <SeletorBusca
+              id={id} rotulo="Personagem" valor={personagem} onMudar={(v) => { setPersonagem(v); setProfissional(''); }}
+              opcoes={[{ valor: '', texto: 'Escolha…' }, ...db.personagens.filter((p) => p.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((p) => {
                 const motivo = ocupacao.personagem(p.id);
-                return <option key={p.id} value={p.id} disabled={!!motivo}>{p.nome}{motivo ? ` (${motivo})` : ''}</option>;
-              })}
-            </select>
+                return { valor: p.id, texto: `${p.nome}${motivo ? ` (${motivo})` : ''}`, desativada: !!motivo };
+              })]}
+            />
           )}
         </Campo>
       )}
@@ -281,26 +282,26 @@ export function FormEscala({ evento, onFechar }: { evento: Evento; onFechar: () 
           : funcao === 'artista' && personagem && !profissionais.length ? 'Nenhum artista ativo está cadastrado para este personagem.' : undefined}
       >
         {(id) => (
-          <select id={id} value={profissional} onChange={(e) => setProfissional(e.target.value)} disabled={funcao === 'artista' && !personagem}>
-            <option value="">Escolha…</option>
-            {profissionais.map((p) => {
+          <SeletorBusca
+            id={id} rotulo="Profissional" valor={profissional} onMudar={setProfissional} disabled={funcao === 'artista' && !personagem}
+            opcoes={[{ valor: '', texto: 'Escolha…' }, ...profissionais.map((p) => {
               const motivo = ocupacao.profissional(p.id);
               const disponibilidade = disponibilidadeNoEvento(db, p.id, evento.inicio, evento.fim);
-              return <option key={p.id} value={p.id} disabled={!!motivo}>{p.nome}{motivo ? ` (${motivo})` : ` (${disponibilidade})`}</option>;
-            })}
-          </select>
+              return { valor: p.id, texto: `${p.nome} (${motivo || disponibilidade})`, desativada: !!motivo };
+            })]}
+          />
         )}
       </Campo>
       {funcao === 'artista' && personagem && (
         <Campo rotulo="Fantasia" dica={fantasias.length ? undefined : 'Nenhuma fantasia cadastrada para este personagem.'}>
           {(id) => (
-            <select id={id} value={fantasia} onChange={(e) => setFantasia(e.target.value)}>
-              <option value="">Sem fantasia definida</option>
-              {fantasias.map((f) => {
+            <SeletorBusca
+              id={id} rotulo="Fantasia" valor={fantasia} onMudar={setFantasia}
+              opcoes={[{ valor: '', texto: 'Sem fantasia definida' }, ...fantasias.map((f) => {
                 const motivo = motivoFantasia(f);
-                return <option key={f.id} value={f.id} disabled={!!motivo}>{f.identificacao} · {f.tamanho ?? 'único'}{motivo ? ` (${motivo})` : ''}</option>;
-              })}
-            </select>
+                return { valor: f.id, texto: `${f.identificacao} · ${f.tamanho ?? 'único'}${motivo ? ` (${motivo})` : ''}`, desativada: !!motivo };
+              })]}
+            />
           )}
         </Campo>
       )}

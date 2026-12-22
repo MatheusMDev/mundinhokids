@@ -116,7 +116,7 @@ export function FormFantasia({ item, onFechar }: Props<Fantasia>) {
       )}
     >
       <SeletorOpcao
-        rotulo="Personagem *"
+        pesquisavel rotulo="Personagem *"
         valor={personagem}
         opcoes={[['', 'Escolha…'], ...db.personagens.filter((p) => p.ativo || p.id === personagem).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((p) => [p.id, p.nome] as [string, string])]}
         onMudar={(valor) => { setPersonagem(valor); if (!identificacao) setIdentificacao(db.personagens.find((p) => p.id === valor)?.nome ?? ''); }}

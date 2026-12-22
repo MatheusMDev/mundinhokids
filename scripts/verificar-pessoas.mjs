@@ -167,6 +167,16 @@ const resultado = await build({
       contents: readFileSync(path, 'utf8').replace(/export function useEstado\(\): Estado \{[\s\S]*$/, 'export function useEstado(): Estado { return (globalThis as any).__estadoPessoas; }'),
       loader: 'tsx', resolveDir: fileURLToPath(new URL('../src/lib/', import.meta.url)),
     }));
+  } }, { name: 'listas-abertas', setup(b) {
+    // A lista com busca só monta as opções ao abrir. Aqui ela vira um <select>,
+    // para os testes continuarem conferindo quem é oferecido em cada campo.
+    b.onLoad({ filter: /[\\/]components[\\/]ListaBusca\.tsx$/ }, () => ({
+      contents: `export function OpcoesComBusca() { return null; }
+        export function SeletorBusca({ id, valor, opcoes }) {
+          return <select id={id} defaultValue={valor}>{opcoes.map((o) => <option key={o.valor} value={o.valor} disabled={o.desativada}>{o.texto}</option>)}</select>;
+        }`,
+      loader: 'jsx', resolveDir: raiz,
+    }));
   } }],
 });
 const modulo = new Module(fileURLToPath(new URL('./verificar-pessoas.entry.cjs', import.meta.url)));
