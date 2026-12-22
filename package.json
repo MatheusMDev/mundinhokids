@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "npm test && tsc -p tsconfig.json && vite build",
     "preview": "vite preview",
-    "test": "npm run calculos:verificar && npm run financeiro:verificar && npm run agenda:verificar && npm run pessoas:verificar",
+    "test": "npm run calculos:verificar && npm run financeiro:verificar && npm run agenda:verificar && npm run pessoas:verificar && npm run recarga:verificar",
     "calculos:verificar": "node scripts/verificar-calculos.mjs",
     "banco:verificar": "node supabase/verificar/verificar.mjs",
     "perfis:verificar": "node supabase/verificar/perfis.mjs",
@@ -17,6 +17,7 @@
     "pessoas:verificar": "node scripts/verificar-pessoas.mjs",
     "financeiro:verificar": "node scripts/verificar-financeiro.mjs",
     "agenda:verificar": "node scripts/verificar-minha-agenda.mjs",
+    "recarga:verificar": "node scripts/verificar-recarga.mjs",
     "banco:juntar": "node supabase/juntar.mjs"
   },
   "dependencies": {
