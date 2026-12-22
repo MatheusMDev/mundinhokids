@@ -93,10 +93,20 @@ export const salvarPersonagem = (c: Cliente, id: string | undefined, dados: Omit
 export const salvarFantasia = (c: Cliente, id: string | undefined, dados: Omit<Fantasia, 'id'>) =>
   salvar(c, 'fantasias', id, dados);
 
+export async function excluirContratante(c: Cliente, id: string) {
+  const linhas = ok(await c.from('contratantes').delete().eq('id', id).select('id')) as unknown[];
+  if (!linhas.length) throw new SemPermissao();
+}
+
 export async function salvarContratante(c: Cliente, id: string | undefined, dados: Omit<Contratante, 'id'>, nota: string | null) {
   const contratanteId = await salvar(c, 'contratantes', id, dados);
   await salvarNota(c, 'contratantes_notas', 'contratante_id', contratanteId, nota);
   return contratanteId;
+}
+
+export async function excluirLocal(c: Cliente, id: string) {
+  const linhas = ok(await c.from('locais').delete().eq('id', id).select('id')) as unknown[];
+  if (!linhas.length) throw new SemPermissao();
 }
 
 export const salvarLocal = (c: Cliente, id: string | undefined, dados: Omit<Local, 'id'>) =>

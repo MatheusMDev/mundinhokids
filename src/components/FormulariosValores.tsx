@@ -142,7 +142,7 @@ export function FormDevolucao({ reserva, onFechar }: { reserva: ReservaVeiculo; 
 // Recebimento (o que o contratante pagou)
 // ---------------------------------------------------------------------
 
-const FORMAS = ['pix', 'transferência', 'dinheiro', 'cartão'];
+const FORMAS = ['pix', 'dinheiro', 'cartão (maquininha)', 'cartão (link de pagamento)', 'boleto'];
 
 export function FormRecebimento({ evento, item, onFechar }: { evento: Evento; item?: Recebimento; onFechar: () => void }) {
   const { cliente, executar } = useEstado();
@@ -167,7 +167,8 @@ export function FormRecebimento({ evento, item, onFechar }: { evento: Evento; it
         <Campo rotulo="Forma">
           {(id) => (
             <select id={id} value={forma} onChange={(e) => setForma(e.target.value)}>
-              {FORMAS.map((f) => <option key={f} value={f}>{f.charAt(0).toUpperCase() + f.slice(1)}</option>)}
+              {/* Recebimento antigo (ex.: transferência) continua com a forma registrada */}
+              {(item?.forma && !FORMAS.includes(item.forma) ? [...FORMAS, item.forma] : FORMAS).map((f) => <option key={f} value={f}>{f.charAt(0).toUpperCase() + f.slice(1)}</option>)}
             </select>
           )}
         </Campo>
