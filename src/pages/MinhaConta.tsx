@@ -1,16 +1,44 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ABAS_CANDIDATAS, Layout } from '../components/Layout';
-import { Campo, Linha } from '../components/Formulario';
+import { Campo, Linha, SeletorMultiplo } from '../components/Formulario';
 import { BotaoMinhaSenha } from '../components/MinhaSenha';
 import { Icone } from '../components/Icone';
 import { PreferenciasNotificacao } from '../components/PreferenciasNotificacao';
 import { EditorDisponibilidadeConta } from '../components/DisponibilidadeSemanal';
 import { NOME_PAINEL, tipoDoPainel, useEstado } from '../lib/estado';
-import { atualizarAbasMobile, atualizarMeuEmail, atualizarMinhaConta, enviarFotoPerfil, removerFotoPerfil } from '../lib/acoes';
+import { atualizarAbasMobile, atualizarMeuEmail, atualizarMinhaConta, enviarFotoPerfil, removerFotoPerfil, salvarMeusPersonagens } from '../lib/acoes';
 import { iniciais } from '../lib/formato';
 
 const LIMITE_FOTO = 5 * 1024 * 1024;
+
+function MeusPersonagens({ profissionalId }: { profissionalId: string }) {
+  const { db, cliente, executar, avisar } = useEstado();
+  const atuais = db.profissional_personagens.filter((x) => x.profissional_id === profissionalId).map((x) => x.personagem_id);
+  const [marcados, setMarcados] = useState(atuais);
+  const [salvando, setSalvando] = useState(false);
+  const mudou = marcados.length !== atuais.length || marcados.some((id) => !atuais.includes(id));
+  const opcoes = db.personagens
+    .filter((p) => p.ativo || atuais.includes(p.id))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+    .map((p) => ({ valor: p.id, texto: p.nome }));
+
+  async function salvar() {
+    setSalvando(true);
+    const resultado = await executar(() => salvarMeusPersonagens(cliente, profissionalId, atuais, marcados), 'Personagens atualizados.');
+    setSalvando(false);
+    if (resultado !== true) avisar(resultado);
+  }
+
+  return (
+    <section className="cartao conta-personagens">
+      <div className="cartao-topo"><h2>Meus personagens</h2><span className="selo ok">Editável por você</span></div>
+      <p className="suave conta-dica">Marque os personagens que você faz. Vale assim que salvar.</p>
+      <SeletorMultiplo rotulo="Personagens que faço" pesquisavel opcoes={opcoes} marcados={marcados} onMudar={setMarcados} vazio="Nenhum personagem cadastrado ainda." />
+      <button type="button" className="botao primario" onClick={() => void salvar()} disabled={!mudou || salvando}>{salvando ? 'Salvando…' : 'Salvar personagens'}</button>
+    </section>
+  );
+}
 
 export function MinhaConta() {
   const { db, usuario, cliente, telas, permissoes, papeis, executar, avisar } = useEstado();
@@ -145,6 +173,8 @@ export function MinhaConta() {
           <Linha><Campo rotulo="Telefone" dica="Usado para contato sobre eventos.">{(id) => <input id={id} type="tel" value={telefone} onChange={(evento) => setTelefone(evento.target.value)} />}</Campo></Linha>
           <button type="submit" className="botao primario" disabled={salvandoPerfil}>{salvandoPerfil ? 'Salvando…' : 'Salvar dados'}</button>
         </form>
+
+        {profissional?.funcoes.includes('artista') && <MeusPersonagens profissionalId={profissional.id} />}
 
         <EditorDisponibilidadeConta />
 

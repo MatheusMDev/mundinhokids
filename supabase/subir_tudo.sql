@@ -2,7 +2,7 @@
 -- Mundinho Kids — banco de TESTE completo, gerado por npm run banco:juntar
 -- Não edite aqui: edite os arquivos de origem e gere de novo.
 -- Rodar uma única vez, num projeto novo, no SQL Editor do Supabase.
--- Partes: migrations/20261020000001_schema_v1.sql, migrations/20261020000002_ajustes_v1.sql, migrations/20261021000001_trocas_para_mim.sql, migrations/20261104000001_funcoes_do_login.sql, migrations/20261104000002_telas_do_usuario.sql, migrations/20261106000001_profissionais_disponiveis.sql, migrations/20261106000002_excluir_profissional.sql, migrations/20261107000001_notificacoes_desktop.sql, migrations/20261108000001_notificacoes_gestao.sql, migrations/20261109000001_realtime_notificacoes.sql, migrations/20261110000001_minha_conta.sql, migrations/20261110000002_aviso_conferencia_fantasias.sql, migrations/20261110000002_notificacao_remocao_evento.sql, migrations/20261110000003_despesas_so_producao.sql, migrations/20261110000004_abas_mobile.sql, migrations/20261111000001_abas_mobile.sql, migrations/20261111000002_abas_mobile_todos_menus.sql, migrations/20261111000003_limpar_vinculos_ao_remover_da_escala.sql, migrations/20261111000004_disponibilidade_semanal.sql, migrations/20261112000001_documentos_artistas.sql, migrations/20261112000002_assistente_valores.sql, migrations/20261112000003_adicionais_produtores.sql, migrations/20261112000004_renomear_supervisora_para_assistente.sql, migrations/20261112000005_comprovantes_despesas_evento.sql, migrations/20261113000001_contratos_e_videos_eventos.sql, migrations/20261113000002_multas_cancelamento.sql, migrations/20261113000003_observacoes_artistas_eventos.sql, migrations/20261119000001_seguranca_acessos.sql, seed.sql
+-- Partes: migrations/20261020000001_schema_v1.sql, migrations/20261020000002_ajustes_v1.sql, migrations/20261021000001_trocas_para_mim.sql, migrations/20261104000001_funcoes_do_login.sql, migrations/20261104000002_telas_do_usuario.sql, migrations/20261106000001_profissionais_disponiveis.sql, migrations/20261106000002_excluir_profissional.sql, migrations/20261107000001_notificacoes_desktop.sql, migrations/20261108000001_notificacoes_gestao.sql, migrations/20261109000001_realtime_notificacoes.sql, migrations/20261110000001_minha_conta.sql, migrations/20261110000002_aviso_conferencia_fantasias.sql, migrations/20261110000002_notificacao_remocao_evento.sql, migrations/20261110000003_despesas_so_producao.sql, migrations/20261110000004_abas_mobile.sql, migrations/20261111000001_abas_mobile.sql, migrations/20261111000002_abas_mobile_todos_menus.sql, migrations/20261111000003_limpar_vinculos_ao_remover_da_escala.sql, migrations/20261111000004_disponibilidade_semanal.sql, migrations/20261112000001_documentos_artistas.sql, migrations/20261112000002_assistente_valores.sql, migrations/20261112000003_adicionais_produtores.sql, migrations/20261112000004_renomear_supervisora_para_assistente.sql, migrations/20261112000005_comprovantes_despesas_evento.sql, migrations/20261113000001_contratos_e_videos_eventos.sql, migrations/20261113000002_multas_cancelamento.sql, migrations/20261113000003_observacoes_artistas_eventos.sql, migrations/20261119000001_seguranca_acessos.sql, migrations/20261221000001_aviso_mudanca_local.sql, migrations/20261221000002_aviso_local_gestao.sql, migrations/20261221000003_historico_so_mudancas_reais.sql, migrations/20261222000001_artista_marca_personagens.sql, seed.sql
 -- =====================================================================
 
 -- >>>>> migrations/20261020000001_schema_v1.sql
@@ -3039,6 +3039,195 @@ alter policy vei_ler  on veiculos                 using (meu_perfil() is not nul
 
 -- 3. Função antiga de cancelamento
 drop function if exists public.cancelar_evento(uuid, text);
+
+-- >>>>> migrations/20261221000001_aviso_mudanca_local.sql
+
+-- =====================================================================
+-- Mundinho Kids — avisar a equipe quando o LOCAL do evento muda
+--
+-- Antes, a função propagar_evento só criava o aviso "Evento alterado" quando
+-- a data ou o horário mudavam. Trocar só o local não avisava ninguém, embora
+-- a tela de preferências prometa "quando a data ou os dados do evento mudarem".
+--
+-- Agora, quando muda o período e/ou o local, cada pessoa ativa da escala que
+-- tem login recebe UM aviso do tipo 'alterado' (nunca dois pela mesma edição):
+--   só a data/horário mudou  -> mensagem vazia, como já era (o envio monta
+--                                "Evento alterado: <título>")
+--   só o local mudou         -> "Local alterado: <novo local> — <título>"
+--   data/horário e local     -> "Data e local alterados: <novo local> — <título>"
+-- O restante (cancelamento, remarcação da escala, lembretes) continua igual.
+--
+-- Rode no SQL Editor do Supabase (produção e sandbox). Só troca a função;
+-- não mexe em dados nem em tabelas.
+-- =====================================================================
+
+create or replace function propagar_evento() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_minutos int := coalesce(nullif(config_texto('lembrete_antecedencia_minutos'), '')::int, 120);
+  v_periodo boolean := new.periodo is distinct from old.periodo;
+  v_local   boolean := new.local_id is distinct from old.local_id;
+  v_nome    text;
+begin
+  if new.situacao = 'cancelado' and old.situacao <> 'cancelado' then
+    -- libera equipe, personagens, fantasias e veículo (o registro fica no histórico)
+    update evento_escala    set ativo = false where evento_id = new.id and ativo;
+    update reservas_veiculo set ativo = false where evento_id = new.id and ativo;
+
+  elsif v_periodo or v_local then
+    if v_periodo then
+      -- a nova data passa pelas mesmas travas de conflito
+      update evento_escala set periodo = new.periodo where evento_id = new.id and ativo;
+
+      update notificacoes
+         set agendada_para = new.inicio - make_interval(mins => v_minutos)
+       where evento_id = new.id and tipo = 'lembrete' and enviada_em is null;
+    end if;
+
+    select nome into v_nome from locais where id = new.local_id;
+
+    insert into notificacoes (usuario_id, evento_id, tipo, mensagem)
+    select p.usuario_id, new.id, 'alterado',
+           case
+             when v_periodo and v_local then 'Data e local alterados: ' || v_nome || ' — ' || new.titulo
+             when v_local               then 'Local alterado: ' || v_nome || ' — ' || new.titulo
+             else null
+           end
+    from evento_escala e
+    join profissionais p on p.id = e.profissional_id
+    where e.evento_id = new.id and e.ativo and p.usuario_id is not null;
+  end if;
+
+  return null;
+end;
+$$;
+
+-- >>>>> migrations/20261221000002_aviso_local_gestao.sql
+
+-- =====================================================================
+-- Mundinho Kids — a Direção e a Gerência também são avisadas quando o
+-- LOCAL de um evento muda
+--
+-- O aviso "Evento alterado" (migração 20261221000001) vai para quem está na
+-- escala. Quem gere o sistema não está na escala, então só recebia aviso de
+-- cancelamento e de remarcação. Agora recebe também a troca de local, no
+-- mesmo tipo "Mudanças em eventos" (evento_gestao):
+--   "Local alterado: <novo local> — <título>"
+-- Cancelamento e remarcação continuam como antes.
+--
+-- Rode no SQL Editor do Supabase (produção e sandbox). Só troca a função e o
+-- gatilho; não mexe em dados.
+-- =====================================================================
+
+create or replace function notificar_evento_gestao() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_local text;
+begin
+  if new.situacao = 'cancelado' and old.situacao <> 'cancelado' then
+    perform notificar_gestao('evento_gestao', new.id, 'Evento cancelado: ' || new.titulo);
+  else
+    if new.periodo is distinct from old.periodo then
+      perform notificar_gestao('evento_gestao', new.id, 'Evento remarcado: ' || new.titulo);
+    end if;
+    if new.local_id is distinct from old.local_id then
+      select nome into v_local from locais where id = new.local_id;
+      perform notificar_gestao('evento_gestao', new.id, 'Local alterado: ' || v_local || ' — ' || new.titulo);
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists evento_notificar_gestao on eventos;
+create trigger evento_notificar_gestao after update of situacao, inicio, fim, local_id on eventos
+  for each row execute function notificar_evento_gestao();
+
+-- >>>>> migrations/20261221000003_historico_so_mudancas_reais.sql
+
+-- Histórico: registrar só alterações de verdade.
+--
+-- Antes, qualquer UPDATE que mudasse alguma coluna gerava uma linha, e duas colunas
+-- mudam sozinhas:
+--   * atualizado_em: o banco carimba a cada salvamento. Salvar o evento sem mexer em nada
+--     gerava "Dados do evento atualizados".
+--   * periodo: é copiado do evento. Ao remarcar, cada pessoa escalada ganhava uma linha
+--     "Escala atualizada" sem nenhuma informação útil.
+-- Além disso, ao cancelar um evento todos os escalados e reservas ficam inativos, e o
+-- histórico mostrava "Fulano saiu da escala" para cada um. O cancelamento já tem a sua
+-- própria linha.
+
+create or replace function registrar_historico() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  -- colunas que o próprio banco preenche: não contam como alteração
+  c_automaticas constant text[] := array['atualizado_em', 'periodo'];
+  v_antes  jsonb;
+  v_depois jsonb;
+  v_linha  jsonb;
+begin
+  if tg_op = 'INSERT' then
+    v_depois := to_jsonb(new);
+    v_linha  := v_depois;
+  else
+    v_antes  := to_jsonb(old);
+    v_depois := to_jsonb(new);
+    v_linha  := v_depois;
+
+    -- nada mudou de verdade
+    if (v_antes - c_automaticas) = (v_depois - c_automaticas) then
+      return null;
+    end if;
+
+    -- escala ou reserva desativada porque o evento foi cancelado
+    if tg_table_name in ('evento_escala', 'reservas_veiculo')
+       and coalesce((v_antes ->> 'ativo')::boolean, false)
+       and not coalesce((v_depois ->> 'ativo')::boolean, true)
+       and exists (select 1 from eventos e
+                    where e.id = (v_linha ->> 'evento_id')::uuid and e.situacao = 'cancelado') then
+      return null;
+    end if;
+  end if;
+
+  insert into historico (tabela, registro_id, evento_id, acao, financeiro, antes, depois)
+  values (
+    tg_table_name,
+    coalesce(v_linha ->> 'id', v_linha ->> 'evento_id')::uuid,
+    case when tg_table_name = 'eventos' then v_linha ->> 'id' else v_linha ->> 'evento_id' end::uuid,
+    tg_op,
+    coalesce(tg_argv[0], 'false')::boolean,
+    v_antes,
+    v_depois
+  );
+  return null;
+end;
+$$;
+
+-- Quem está (ou esteve) na escala do evento também lê o histórico dele, mas só o que não
+-- é financeiro. Direção e Gerência continuam vendo tudo, e a Assistente também, como já era.
+-- Valores, recebimentos, pagamentos, despesas e multas têm financeiro = true e ficam fora.
+drop policy hist_ler on historico;
+create policy hist_ler on historico for select to authenticated
+  using (
+    eh_gestao()
+    or meu_perfil() = 'assistente'
+    or (not financeiro and evento_id is not null and participa_do_evento(evento_id))
+  );
+
+-- >>>>> migrations/20261222000001_artista_marca_personagens.sql
+
+-- O artista marca, em "Minha conta", os personagens que faz. Vale na hora.
+-- Só mexe nos próprios vínculos; a operação continua com as regras pp_criar e pp_remover.
+
+create policy pp_criar_proprio on profissional_personagens for insert to authenticated
+  with check (
+    profissional_id = meu_profissional_id()
+    and exists (select 1 from profissionais p where p.id = profissional_id and 'artista' = any (p.funcoes::text[]))
+    and exists (select 1 from personagens pe where pe.id = personagem_id and pe.ativo)
+  );
+
+create policy pp_remover_proprio on profissional_personagens for delete to authenticated
+  using (profissional_id = meu_profissional_id());
 
 -- >>>>> seed.sql
 

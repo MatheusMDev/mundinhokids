@@ -474,9 +474,18 @@ export function Fantasias() {
     nomePersonagem(a.personagem_id).localeCompare(nomePersonagem(b.personagem_id)) || a.identificacao.localeCompare(b.identificacao));
   const [parametros, setParametros] = useSearchParams();
   const situacaoFiltro = parametros.get('situacao') ?? '';
+  const busca = semAcentos(parametros.get('busca') ?? '');
+  const buscar = (valor: string) => {
+    const novos = new URLSearchParams(parametros);
+    if (valor) novos.set('busca', valor);
+    else novos.delete('busca');
+    novos.delete('paginaFantasias');
+    setParametros(novos, { replace: true });
+  };
   const buscaConferencia = semAcentos(parametros.get('buscaConferencia') ?? '');
   const dataConferencia = parametros.get('dataConferencia') ?? '';
-  const listaFiltrada = lista.filter((fantasia) => !situacaoFiltro || fantasia.situacao === situacaoFiltro);
+  const listaFiltrada = lista.filter((fantasia) => (!situacaoFiltro || fantasia.situacao === situacaoFiltro)
+    && (!busca || semAcentos(`${nomePersonagem(fantasia.personagem_id)} ${fantasia.identificacao}`).includes(busca)));
   const totalPaginasFantasias = Math.max(1, Math.ceil(listaFiltrada.length / 10));
   const paginaFantasiasSolicitada = Number(parametros.get('paginaFantasias') ?? '1');
   const paginaFantasias = Math.min(totalPaginasFantasias, Math.max(1, Number.isFinite(paginaFantasiasSolicitada) ? paginaFantasiasSolicitada : 1));
@@ -567,6 +576,14 @@ export function Fantasias() {
           </div>}
         </section>
       )}
+      <section className="filtros-eventos filtros-fantasias" aria-label="Busca de fantasias">
+        <label className="busca-eventos">
+          <span className="busca-icone" aria-hidden="true">⌕</span>
+          <span className="sr-only">Buscar fantasia</span>
+          <input type="search" value={parametros.get('busca') ?? ''} onChange={(evento) => buscar(evento.target.value)} placeholder="Buscar por personagem ou identificação" />
+          {busca && <button type="button" className="limpar-busca" onClick={() => buscar('')} aria-label="Limpar busca">×</button>}
+        </label>
+      </section>
       {fantasiasDaPagina.length ? (
         <div className="fantasias-grade">
           {fantasiasDaPagina.map((f) => {
@@ -598,7 +615,7 @@ export function Fantasias() {
             );
           })}
         </div>
-      ) : <div className="vazio">{lista.length ? 'Nenhuma fantasia encontrada nessa situação.' : 'Nenhuma fantasia cadastrada ainda.'}</div>}
+      ) : <div className="vazio">{lista.length ? 'Nenhuma fantasia encontrada com esses filtros.' : 'Nenhuma fantasia cadastrada ainda.'}</div>}
       <PaginacaoEventos pagina={paginaFantasias} total={totalPaginasFantasias} onMudar={(pagina) => mudarPagina('paginaFantasias', pagina)} />
       {form.aberto && <FormFantasia item={form.aberto.item} onFechar={form.fechar} />}
       {conferir && <FormConferencia evento={conferir} onFechar={() => setConferir(null)} />}

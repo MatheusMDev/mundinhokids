@@ -30,6 +30,7 @@ const MIGRACOES = [
   'migrations/20261113000001_contratos_e_videos_eventos.sql',
   'migrations/20261113000002_multas_cancelamento.sql',
   'migrations/20261113000003_observacoes_artistas_eventos.sql',
+  'migrations/20261222000001_artista_marca_personagens.sql',
 ];
 
 const pasta = (arquivo) => fileURLToPath(new URL(`../${arquivo}`, import.meta.url));
@@ -432,6 +433,29 @@ async function isolado(fn) {
   }).catch((e) => { if (!String(e.message).includes('rollback')) throw e; });
 }
 const EVENTO = '60000000-0000-0000-0000-000000000001';
+
+const PERSONAGEM_NOVO = '20000000-0000-0000-0000-000000000077';
+const marcar = (profissional, personagem = PERSONAGEM_NOVO) =>
+  `insert into profissional_personagens values ('${profissional}', '${personagem}')`;
+const ANA = '10000000-0000-0000-0000-000000000011';
+const BIA = '10000000-0000-0000-0000-000000000012';
+const BRUNO = '10000000-0000-0000-0000-000000000013';
+await db.exec(`insert into personagens (id, nome) values ('${PERSONAGEM_NOVO}', 'Herói Novo')`);
+
+await teste('artista marca e desmarca os próprios personagens', () => como(ID.ana, async (tx) => {
+  await tx.query(marcar(ANA));
+  const r = await tx.query(`delete from profissional_personagens where profissional_id = '${ANA}'`);
+  if (r.affectedRows < 1) throw new Error('não desmarcou');
+}));
+await teste('artista não marca personagem para outra pessoa', () =>
+  esperaErro(como(ID.ana, (tx) => tx.query(marcar(BIA))), 'row-level security'));
+await teste('artista não desmarca personagem de outra pessoa', () => como(ID.ana, async (tx) => {
+  const r = await tx.query(`delete from profissional_personagens where profissional_id = '${BIA}'`);
+  if (r.affectedRows) throw new Error('apagou o de outra pessoa');
+}));
+await teste('quem não é artista não marca personagem', () =>
+  esperaErro(como(ID.bruno, (tx) => tx.query(marcar(BRUNO))), 'row-level security'));
+await db.exec(`delete from personagens where id = '${PERSONAGEM_NOVO}'`);
 
 await teste('elegibilidade exclui login inativo, mas mantém profissional legítimo sem login', () => isolado(async (tx) => {
   await tx.exec(`update usuarios set ativo = false where id = '${ID.bia}';
