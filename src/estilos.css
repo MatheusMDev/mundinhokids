@@ -215,6 +215,7 @@ h3 { font-size: 15px; font-weight: 800; }
 .conta-foto-acoes { margin-top: 8px; }
 .conta-foto > div:last-child > small { display: block; margin-top: 9px; font-size: 11px; }
 .conta-dica { margin: -4px 0 16px; font-size: 13px; }
+.conta-personagens > .botao { margin-top: 14px; }
 .conta-grade form > .botao { margin-top: 12px; }
 .conta-link-nome { display: block; margin: 4px 0 2px; color: var(--texto); text-decoration: none; }
 .conta-link-nome:hover { color: var(--marca-escura); }
@@ -579,6 +580,7 @@ h3 { font-size: 15px; font-weight: 800; }
 }
 .filtros-profissionais { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 .filtros-personagens { grid-template-columns: minmax(220px, 1fr) minmax(150px, 190px); }
+.filtros-fantasias { grid-template-columns: minmax(0, 1fr); }
 .filtros-acessos { grid-template-columns: minmax(220px, 1fr) repeat(3, minmax(150px, 210px)); }
 .busca-eventos, .filtro-select {
   display: flex; align-items: center; min-height: 44px; border: 1px solid var(--borda);
@@ -866,7 +868,7 @@ h3 { font-size: 15px; font-weight: 800; }
 .financeiro-indicador.neutro .financeiro-indicador-icone { background: var(--cinza-suave); color: var(--cinza-texto); }
 .financeiro-indicador > strong { display: block; overflow-wrap: anywhere; font-family: var(--fonte-titulo); font-size: clamp(22px, 2.2vw, 30px); font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .financeiro-indicador > small { display: block; margin-top: 7px; color: var(--texto-suave); font-size: 11px; overflow-wrap: anywhere; }
-.financeiro-abas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 5px; margin-bottom: 22px; border: 1px solid var(--borda); border-radius: 13px; background: var(--cinza-suave); }
+.financeiro-abas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 5px; margin-bottom: 22px; border: 1px solid var(--borda); border-radius: 13px; background: var(--cinza-suave); }
 .financeiro-abas a { position: relative; display: flex; min-width: 0; align-items: center; justify-content: center; gap: 9px; min-height: 45px; padding: 10px 12px; border-radius: 9px; color: var(--texto-suave); text-decoration: none; font-size: 13px; font-weight: 600; }
 .financeiro-abas a.ativo { background: var(--cartao); color: var(--marca-escura); box-shadow: 0 1px 5px #1d152710; }
 .financeiro-abas a:hover { color: var(--marca-escura); }
@@ -976,7 +978,7 @@ h3 { font-size: 15px; font-weight: 800; }
   .financeiro-indicador-icone { display: none; }
   .financeiro-indicador > strong { font-size: clamp(18px, 5.4vw, 22px); line-height: 1.2; }
   .financeiro-indicador > small { margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
-  .financeiro-abas { gap: 3px; padding: 4px; margin-bottom: 16px; }
+  .financeiro-abas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; padding: 4px; margin-bottom: 16px; }
   .financeiro-abas a { flex-direction: row; padding: 10px 5px; min-height: 44px; gap: 5px; font-size: 12px; text-align: center; }
   .financeiro-abas a > svg { display: none; }
   .financeiro-aba-nome { display: none; }

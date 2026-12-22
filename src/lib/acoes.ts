@@ -75,6 +75,18 @@ export async function salvarProfissional(
   return profissionalId;
 }
 
+/** O próprio artista marca os personagens que faz (o banco só deixa mexer nos dele) */
+export async function salvarMeusPersonagens(c: Cliente, profissionalId: string, atuais: string[], novos: string[]) {
+  const sair = atuais.filter((p) => !novos.includes(p));
+  const entrar = novos.filter((p) => !atuais.includes(p));
+  if (entrar.length) {
+    ok(await c.from('profissional_personagens').insert(entrar.map((p) => ({ profissional_id: profissionalId, personagem_id: p }))));
+  }
+  if (sair.length) {
+    ok(await c.from('profissional_personagens').delete().eq('profissional_id', profissionalId).in('personagem_id', sair));
+  }
+}
+
 export const salvarPersonagem = (c: Cliente, id: string | undefined, dados: Omit<Personagem, 'id'>) =>
   salvar(c, 'personagens', id, dados);
 

@@ -189,7 +189,7 @@ as telas de cada pessoa em **Usuários e acessos → Permissões**.
 | Direção e Gerente geral | Tudo, inclusive valores, Financeiro e Usuários e acessos |
 | Assistente | Operação e consulta de valores fora do Painel |
 | Produtor | **Minha agenda** (calendário, eventos em que está escalado e os próprios valores), Eventos e Veículos. Nos eventos em que está escalado: reserva o veículo, lança despesas e vê o formulário de feedback |
-| Artista | **Minha agenda** e Eventos, sem Veículos. Vê só o próprio valor. Não lança despesas nem vê o formulário de feedback |
+| Artista | **Minha agenda** e Eventos, sem Veículos. Vê só o próprio valor. Marca em **Minha conta** os personagens que faz. Não lança despesas nem vê o formulário de feedback |
 | Maquiador | **Minha agenda** e Eventos. Em cada festa vê quantas pessoas maquia, o horário e quem maquiar. Não vê o cartão de fantasias |
 | Fantasias | **Calendário** das festas com fantasia (o que conferir e o que precisa estar pronto), Eventos e Fantasias. Não vê nenhum valor |
 

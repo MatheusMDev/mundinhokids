@@ -240,7 +240,7 @@ export function Financeiro() {
         const novos = new URLSearchParams(parametros); novos.set('aba', s.id);
          const quantidade = s.id === 'eventos' ? dados.eventos.length : s.id === 'equipe' ? dados.equipe.length : s.id === 'despesas' ? dados.despesasGerais.length : dados.adicionaisGerais.length;
         return <Link key={s.id} to={{ pathname: '/financeiro', search: novos.toString() }} aria-current={aba === s.id ? 'page' : undefined} className={aba === s.id ? 'ativo' : ''}>
-          <Icone nome={s.icone} tamanho={18} /><span className="financeiro-aba-nome">{s.nome}</span><span className="financeiro-aba-curto">{s.id === 'eventos' ? 'Eventos' : s.id === 'equipe' ? 'Equipe' : 'Despesas'}</span><small>{quantidade}</small>
+          <Icone nome={s.icone} tamanho={18} /><span className="financeiro-aba-nome">{s.nome}</span><span className="financeiro-aba-curto">{s.id === 'eventos' ? 'Eventos' : s.id === 'equipe' ? 'Equipe' : s.id === 'despesas' ? 'Despesas' : 'Adicionais'}</span><small>{quantidade}</small>
         </Link>;
       })}
     </nav>
@@ -255,8 +255,8 @@ export function Financeiro() {
         </div></div>
        <div className={`financeiro-filtros ${aba === 'equipe' || aba === 'adicionais' ? 'somente-busca' : ''}${filtrosAbertos ? ' aberto' : ''}`}>
         <div className="financeiro-busca-linha">
-        <label className="busca-eventos"><span className="busca-icone" aria-hidden="true">⌕</span><span className="sr-only">{aba === 'eventos' ? 'Buscar evento' : aba === 'equipe' ? 'Buscar profissional ou evento' : 'Buscar despesa'}</span>
-          <input type="search" value={busca} onChange={(e) => alterar(`busca_${aba}`, e.target.value)} placeholder={aba === 'eventos' ? 'Buscar evento' : aba === 'equipe' ? 'Buscar profissional ou evento' : 'Buscar despesa'} />
+        <label className="busca-eventos"><span className="busca-icone" aria-hidden="true">⌕</span><span className="sr-only">{aba === 'eventos' ? 'Buscar evento' : aba === 'equipe' ? 'Buscar profissional ou evento' : aba === 'adicionais' ? 'Buscar adicional' : 'Buscar despesa'}</span>
+          <input type="search" value={busca} onChange={(e) => alterar(`busca_${aba}`, e.target.value)} placeholder={aba === 'eventos' ? 'Buscar evento' : aba === 'equipe' ? 'Buscar profissional ou evento' : aba === 'adicionais' ? 'Buscar adicional' : 'Buscar despesa'} />
           {busca && <button type="button" className="limpar-busca" aria-label="Limpar busca" onClick={() => alterar(`busca_${aba}`, '')}>×</button>}
         </label>
          {(aba === 'eventos' || aba === 'despesas') && <button type="button" className="botao financeiro-filtros-toggle so-mobile" aria-expanded={filtrosAbertos} aria-controls="financeiro-filtros-detalhes" onClick={() => setFiltrosAbertos((atual) => !atual)}>
