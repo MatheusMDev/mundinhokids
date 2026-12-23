@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarioMes, MiniCalendario, type Mes } from './Calendario';
+import { CalendarioMes, CalendarioCelular, type Mes } from './Calendario';
 import { useCelular } from './Layout';
-import { chaveDia, dataLongaDaChave, hora, partes } from '../lib/formato';
+import { chaveDia, hora, partes } from '../lib/formato';
 import { ROTULO_SITUACAO } from '../lib/consultas';
 import type { Evento } from '../lib/tipos';
 
@@ -43,18 +43,13 @@ export function CalendarioAgenda({ eventos, hoje, detalhe, voltarPara = '/' }: P
     return mapa;
   }, [eventos]);
 
-  if (!celular) return <CalendarioMes mes={mes} onMudar={setMes} hoje={chaveDia(hoje)} eventosPorDia={eventosPorDia} />;
-
-  const doDia = eventosPorDia.get(selecionado) ?? [];
+  if (!celular) return <CalendarioMes mes={mes} onMudar={setMes} hoje={chaveDia(hoje)} eventosPorDia={eventosPorDia} detalhe={detalhe} voltarPara={voltarPara} />;
   return (
     <div className="calendario-agenda">
-      <MiniCalendario
+      <CalendarioCelular
         mes={mes} onMudar={setMes} hoje={chaveDia(hoje)} eventosPorDia={eventosPorDia}
-        selecionado={selecionado} onSelecionar={setSelecionado}
-      />
-      <h2 className="secao-titulo">{dataLongaDaChave(selecionado)}</h2>
-      {doDia.length ? doDia.map((e) => (
-        <Link key={e.id} to={`/eventos/${e.id}`} state={{ voltarPara }} className="evento-linha">
+        selecionado={selecionado} onSelecionar={setSelecionado} renderEvento={(e) => (
+        <Link to={`/eventos/${e.id}`} state={{ voltarPara }} className="evento-linha">
           <span className={`evento-hora ${e.situacao}`}>{hora(e.inicio)}</span>
           <span>
             <strong>{e.titulo}</strong>
@@ -62,7 +57,7 @@ export function CalendarioAgenda({ eventos, hoje, detalhe, voltarPara = '/' }: P
             <span className={`selo ${e.situacao}`}>{ROTULO_SITUACAO[e.situacao]}</span>
           </span>
         </Link>
-      )) : <div className="vazio">Nenhum evento neste dia.</div>}
+      )} />
     </div>
   );
 }

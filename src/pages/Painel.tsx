@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Layout, useCelular } from '../components/Layout';
-import { CalendarioMes, MiniCalendario, type Mes } from '../components/Calendario';
+import { CalendarioMes, CalendarioCelular, type Mes } from '../components/Calendario';
 import { Icone } from '../components/Icone';
 import { FormEvento } from '../components/FormulariosEvento';
 import { TrocasParaMim } from '../components/Trocas';
 import { tipoDoPainel, useEstado } from '../lib/estado';
-import { chaveDia, dataLonga, dataLongaDaChave, diaCurto, hora, partes } from '../lib/formato';
+import { chaveDia, dataLonga, diaCurto, hora, partes } from '../lib/formato';
 import {
-  eventosDoDia, eventosOrdenados, localDe, numerosDaSemana, pendenciasDaSemana, proximosEventos,
+  eventosOrdenados, localDe, numerosDaSemana, pendenciasDaSemana, proximosEventos,
   ROTULO_SITUACAO, type Pendencia,
 } from '../lib/consultas';
 import type { Evento } from '../lib/tipos';
@@ -79,7 +79,6 @@ function PainelOperacao() {
   const mensagemInicial = `Olá, ${primeiroNome}! Vamos deixar a semana do Mundinho em ordem.`;
 
   if (celular) {
-    const doDia = eventosDoDia(db, selecionado);
     return (
       <Layout>
         <div className="cabecalho">
@@ -89,12 +88,10 @@ function PainelOperacao() {
           </div>
         </div>
         <div style={{ marginBottom: 14 }}><TrocasParaMim /></div>
-        <MiniCalendario
+        <CalendarioCelular
           mes={mes} onMudar={setMes} hoje={chaveDia(hoje)} eventosPorDia={eventosPorDia}
-          selecionado={selecionado} onSelecionar={setSelecionado}
+          selecionado={selecionado} onSelecionar={setSelecionado} renderEvento={(e) => <LinhaEvento evento={e} />}
         />
-        <h2 className="secao-titulo">{dataLongaDaChave(selecionado)}</h2>
-        {doDia.length ? doDia.map((e) => <LinhaEvento key={e.id} evento={e} />) : <div className="vazio">Nenhum evento neste dia.</div>}
         <h2 className="secao-titulo">Pendências da semana</h2>
         <ListaPendencias pendencias={pendencias} />
         <button type="button" className="botao primario" style={{ width: '100%', marginTop: 18 }} onClick={() => setNovoEvento(true)}>

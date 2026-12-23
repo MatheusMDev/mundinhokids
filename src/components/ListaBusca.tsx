@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { semAcentos } from '../lib/formato';
+import { mostrarLista } from '../lib/rolagem';
 
 export interface OpcaoBusca { valor: string; texto: string; desativada?: boolean }
 
@@ -65,7 +66,7 @@ export function SeletorBusca({ id, rotulo, valor, opcoes, onMudar, disabled }: {
         <span>{selecionado}</span><i aria-hidden="true" />
       </button>
       {aberto && !disabled && (
-        <div className="seletor-multiplo-menu" role="listbox" aria-label={rotulo}>
+        <div ref={mostrarLista} className="seletor-multiplo-menu" role="listbox" aria-label={rotulo}>
           <OpcoesComBusca
             rotulo={rotulo} opcoes={opcoes} valor={valor} onFechar={() => setAberto(false)}
             onEscolher={(v) => { onMudar(v); setAberto(false); }}
