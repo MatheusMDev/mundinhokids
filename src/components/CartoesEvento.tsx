@@ -208,7 +208,7 @@ export function CartaoFinanceiro({ evento }: { evento: Evento }) {
       {f.contratado > 0 && (
         <div className="bloco">
           <div className="linhas">
-            <div><span>Contratado − equipe − despesas</span><strong>{moeda(f.contratado - custoEquipe - f.despesas)}</strong></div>
+            <div><span>Lucro previsto<small className="suave" style={{ display: 'block' }}>contratado menos equipe e despesas</small></span><strong>{moeda(f.contratado - custoEquipe - f.despesas)}</strong></div>
           </div>
         </div>
       )}
