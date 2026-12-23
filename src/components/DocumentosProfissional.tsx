@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Campo, Dialogo, SeletorOpcao } from './Formulario';
 import { Icone } from './Icone';
+import { Confirmacao } from './Confirmacao';
 import { useEstado } from '../lib/estado';
 import {
   DOCUMENTOS_ARTISTAS_BUCKET, enviarDocumentoProfissional, MAX_DOCUMENTO_ARTISTA_BYTES,
@@ -27,6 +28,7 @@ export function DocumentosProfissional({ profissional, documentos, usuarios, pod
   const [janela, setJanela] = useState<{ documento?: DocumentoProfissional } | null>(null);
   const [tipo, setTipo] = useState<string>(TIPOS_DOCUMENTO_ARTISTA[0]);
   const [arquivo, setArquivo] = useState<File | null>(null);
+  const [aRemover, setARemover] = useState<DocumentoProfissional | null>(null);
 
   if (!podeGerenciar && !documentos.length) return null;
 
@@ -66,16 +68,22 @@ export function DocumentosProfissional({ profissional, documentos, usuarios, pod
               <div className="documento-artista-acoes">
                 <button type="button" className="botao pequeno" onClick={() => void abrirDocumento(documento)}>Abrir</button>
                 {podeGerenciar && <button type="button" className="botao pequeno" onClick={() => abrirJanela(documento)}>Substituir</button>}
-                {podeGerenciar && <button type="button" className="botao pequeno texto-perigo" onClick={() => {
-                  if (window.confirm(`Remover o documento “${documento.nome}”?`)) {
-                    void executar(() => removerDocumentoProfissional(cliente, documento), 'Documento removido.');
-                  }
-                }}>Remover</button>}
+                {podeGerenciar && <button type="button" className="botao pequeno texto-perigo" onClick={() => setARemover(documento)}>Remover</button>}
               </div>
             </li>
           ))}
         </ul>
       ) : <p className="documentos-artista-vazio">Nenhum documento anexado.</p>}
+
+      {aRemover && <Confirmacao
+        titulo="Remover documento?" texto={`“${aRemover.nome}” será removido.`}
+        textoConfirmar="Remover"
+        onCancelar={() => setARemover(null)}
+        onConfirmar={() => {
+          setARemover(null);
+          void executar(() => removerDocumentoProfissional(cliente, aRemover), 'Documento removido.');
+        }}
+      />}
 
       {janela && (
         <Dialogo

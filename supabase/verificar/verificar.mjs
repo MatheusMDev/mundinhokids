@@ -33,6 +33,9 @@ const MIGRACOES = [
   'migrations/20261222000001_artista_marca_personagens.sql',
   'migrations/20261222000002_excluir_contratante.sql',
   'migrations/20261222000003_excluir_local.sql',
+  'migrations/20261223000001_despesas_recorrentes.sql',
+  'migrations/20261223000002_excluir_despesa.sql',
+  'migrations/20261223000003_excluir_recorrente.sql',
 ];
 
 const pasta = (arquivo) => fileURLToPath(new URL(`../${arquivo}`, import.meta.url));
@@ -760,6 +763,39 @@ await teste('gerente aprova a troca do seed e o Rafael entra na escala', async (
       where ativo and profissional_id = 'a0000000-0000-0000-0000-000000000003'
         and evento_id = '10000000-0000-0000-0000-000000000009'`);
     if (n !== 1) throw new Error('Rafael não entrou na Festa da Laura');
+    await tx.rollback();
+  }).catch((e) => { if (!e.message.includes('rollback')) throw e; });
+});
+
+await teste('despesas recorrentes lançam uma vez por mês e só a gestão vê', async () => {
+  await db.transaction(async (tx) => {
+    await tx.exec(`set local role authenticated; set local app.uid = '${LOGIN.gerente}'`);
+    await tx.exec(`insert into despesas_recorrentes (descricao, valor, dia, inicio)
+      values ('Salário de teste', 1500, 1, (date_trunc('month', now() at time zone 'America/Sao_Paulo') - interval '2 months')::date)`);
+    const primeira = await qtd(tx, 'select gerar_despesas_recorrentes() as n');
+    const segunda = await qtd(tx, 'select gerar_despesas_recorrentes() as n');
+    if (primeira !== 3 || segunda !== 0) throw new Error(`lançou ${primeira} e depois ${segunda}`);
+    await tx.exec(`set local app.uid = '${LOGIN.assistente}'`);
+    const vistas = await qtd(tx, `select (select count(*) from despesas where recorrente_id is not null)
+      + (select count(*) from despesas_recorrentes)
+      + (select count(*) from historico where depois ->> 'recorrente_id' is not null) as n`);
+    if (vistas !== 0) throw new Error(`Assistente viu ${vistas} registro(s) de salário`);
+    await tx.rollback();
+  }).catch((e) => { if (!e.message.includes('rollback')) throw e; });
+});
+
+await teste('só a gestão exclui despesa, e o mês excluído de uma recorrente não volta', async () => {
+  await db.transaction(async (tx) => {
+    await tx.exec(`set local role authenticated; set local app.uid = '${LOGIN.gerente}'`);
+    await tx.exec(`insert into despesas_recorrentes (descricao, valor, dia, inicio)
+      values ('Aluguel de teste', 900, 1, date_trunc('month', now() at time zone 'America/Sao_Paulo')::date)`);
+    await tx.exec('select gerar_despesas_recorrentes()');
+    await tx.exec(`set local app.uid = '${LOGIN.assistente}'`);
+    const porAssistente = (await tx.query('delete from despesas returning id')).rows.length;
+    await tx.exec(`set local app.uid = '${LOGIN.gerente}'`);
+    const apagadas = (await tx.query('delete from despesas where recorrente_id is not null returning id')).rows.length;
+    const recriadas = await qtd(tx, 'select gerar_despesas_recorrentes() as n');
+    if (porAssistente !== 0 || apagadas !== 1 || recriadas !== 0) throw new Error(`assistente ${porAssistente}, apagadas ${apagadas}, recriadas ${recriadas}`);
     await tx.rollback();
   }).catch((e) => { if (!e.message.includes('rollback')) throw e; });
 });

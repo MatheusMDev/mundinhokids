@@ -5,7 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { SemPermissao } from './erros';
 import { sairDesteAparelho } from './supabase';
 import type {
-  ConferenciaFantasia, Contratante, Despesa, DisponibilidadeSemanalDia, DocumentoProfissional, Evento, EscalaItem, Fantasia, FuncaoProfissional, Local, PagamentoProfissional, PerfilAcesso,
+  ConferenciaFantasia, Contratante, Despesa, DespesaRecorrente, DisponibilidadeSemanalDia, DocumentoProfissional, Evento, EscalaItem, Fantasia, FuncaoProfissional, Local, PagamentoProfissional, PerfilAcesso,
   AdicionalProdutor, ObservacaoArtistaEvento, Personagem, Profissional, Recebimento, ReservaVeiculo, SituacaoLogin, Usuario, Veiculo, VideoEvento,
 } from './tipos';
 import type { Notificacao } from './tipos';
@@ -228,6 +228,22 @@ export async function salvarPagamentos(c: Cliente, eventoId: string, linhas: Dad
     .upsert(linhas.map((l) => ({ ...l, evento_id: eventoId, cancelado_em: null })), { onConflict: 'evento_id,profissional_id' }));
 }
 
+export type DadosDespesaRecorrente = Pick<DespesaRecorrente, 'descricao' | 'valor' | 'dia' | 'ativa'> & { inicio?: string };
+
+export async function gerarDespesasRecorrentes(c: Cliente) {
+  ok(await c.rpc('gerar_despesas_recorrentes'));
+}
+
+/** Salva e já lança o que estiver vencido */
+export async function salvarDespesaRecorrente(c: Cliente, id: string | undefined, dados: DadosDespesaRecorrente) {
+  await salvar(c, 'despesas_recorrentes', id, dados);
+  await gerarDespesasRecorrentes(c);
+}
+
+export async function excluirDespesaRecorrente(c: Cliente, id: string) {
+  await salvar(c, 'despesas_recorrentes', id, { excluida: true, ativa: false });
+}
+
 export type DadosDespesa = Pick<Despesa, 'evento_id' | 'tipo' | 'descricao' | 'valor' | 'responsavel_id' | 'comprovante' | 'observacoes'>;
 
 export const DESPESAS_COMPROVANTES_BUCKET = 'despesas-comprovantes';
@@ -278,6 +294,13 @@ export async function salvarDespesa(
     if (novoCaminho) await c.storage.from(DESPESAS_COMPROVANTES_BUCKET).remove([novoCaminho]);
     throw erro;
   }
+}
+
+export async function excluirDespesa(c: Cliente, id: string, comprovante?: string | null) {
+  const linhas = ok(await c.from('despesas').delete().eq('id', id).select('id')) as unknown[];
+  if (!linhas.length) throw new SemPermissao();
+  // Só depois da linha: o banco não deixa apagar um arquivo ainda ligado a uma despesa
+  if (comprovante) await c.storage.from(DESPESAS_COMPROVANTES_BUCKET).remove([comprovante]);
 }
 
 export async function urlComprovanteDespesa(c: Cliente, caminho: string) {

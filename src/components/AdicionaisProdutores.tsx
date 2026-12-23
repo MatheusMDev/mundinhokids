@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Campo, Dialogo, SeletorOpcao } from './Formulario';
 import { Icone } from './Icone';
+import { Confirmacao } from './Confirmacao';
 import {
   ADICIONAIS_PRODUTORES_BUCKET, cancelarAdicionalProdutor, MAX_ADICIONAL_PRODUTOR_BYTES,
   salvarAdicionalProdutor,
@@ -67,6 +68,7 @@ export function FormAdicionalProdutor({ item, onFechar }: { item?: AdicionalProd
 export function AdicionaisProdutores({ adicionais, mostrarTopo = true }: { adicionais: AdicionalProdutor[]; mostrarTopo?: boolean }) {
   const { db, cliente, executar, permissoes, avisar } = useEstado();
   const [janela, setJanela] = useState<{ item?: AdicionalProdutor } | null>(null);
+  const [aCancelar, setACancelar] = useState<AdicionalProdutor | null>(null);
 
   const nomeProdutor = (id: string) => db.profissionais.find((p) => p.id === id)?.nome ?? 'Produtor não informado';
   const abrirFoto = async (item: AdicionalProdutor) => {
@@ -98,16 +100,21 @@ export function AdicionaisProdutores({ adicionais, mostrarTopo = true }: { adici
               <button type="button" className="botao pequeno" onClick={() => void abrirFoto(item)}>Abrir comprovante</button>
               {permissoes.gestao && !item.cancelado_em && <span className="adicional-acoes">
                 <button type="button" className="botao pequeno" onClick={() => setJanela({ item })}>Alterar</button>
-                <button type="button" className="botao pequeno texto-perigo" onClick={() => {
-                  if (window.confirm(`Cancelar o adicional de ${moeda(item.valor)} de ${nomeProdutor(item.produtor_id)}?`)) {
-                    void executar(() => cancelarAdicionalProdutor(cliente, item.id), 'Adicional cancelado.');
-                  }
-                }}>Cancelar</button>
+                <button type="button" className="botao pequeno texto-perigo" onClick={() => setACancelar(item)}>Cancelar</button>
               </span>}
             </div>
           </article>
         ))}
       </div> : <div className="financeiro-vazio"><span className="financeiro-vazio-icone"><Icone nome="dinheiro" tamanho={24} /></span><h3>Nenhum adicional geral registrado</h3><p>Registre um valor extra com a foto do comprovante.</p></div>}
+      {aCancelar && <Confirmacao
+        titulo="Cancelar adicional?" texto={`Adicional de ${moeda(aCancelar.valor)} de ${nomeProdutor(aCancelar.produtor_id)}.`}
+        textoConfirmar="Cancelar adicional"
+        onCancelar={() => setACancelar(null)}
+        onConfirmar={() => {
+          setACancelar(null);
+          void executar(() => cancelarAdicionalProdutor(cliente, aCancelar.id), 'Adicional cancelado.');
+        }}
+      />}
       {janela && <FormAdicionalProdutor item={janela.item} onFechar={() => setJanela(null)} />}
     </>
   );

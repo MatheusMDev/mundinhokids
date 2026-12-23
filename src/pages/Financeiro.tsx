@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Layout } from '../components/Layout';
 import { Icone, type NomeIcone } from '../components/Icone';
 import { FormDespesa } from '../components/FormulariosValores';
+import { DespesasRecorrentes, useLancarRecorrentes } from '../components/DespesasRecorrentes';
 import { AdicionaisProdutores, FormAdicionalProdutor } from '../components/AdicionaisProdutores';
 import { Paginacao, paginar } from '../components/Paginacao';
 import { SeletorFiltro } from '../components/SeletorFiltro';
@@ -18,9 +19,16 @@ const SECOES = [
   { id: 'despesas', nome: 'Despesas gerais', icone: 'dinheiro' },
   { id: 'adicionais', nome: 'Adicionais gerais', icone: 'dinheiro' },
 ] as const;
+const rotuloTipo = (d: Despesa) => (d.recorrente_id ? 'Recorrente' : d.tipo === 'insumo' ? 'Insumo' : 'Gasto extra');
 const SITUACOES = { pendente: 'Pendente', parcial: 'Parcial', pago: 'Pago' };
 const APROVACAO = { nao_requer: 'Sem aprovação necessária', pendente: 'Aguardando aprovação', aprovada: 'Aprovada', recusada: 'Recusada' };
 const mesDoEvento = (inicio: string) => { const { ano, mes } = partes(inicio); return `${ano}-${String(mes).padStart(2, '0')}`; };
+
+/** Só avisa quando a despesa pede atenção; o resto fica sem etiqueta (o <span> mantém o lápis à direita) */
+function SeloAprovacao({ despesa }: { despesa: Despesa }) {
+  if (despesa.aprovacao !== 'pendente' && despesa.aprovacao !== 'recusada') return <span />;
+  return <span className={`selo ${despesa.aprovacao === 'pendente' ? 'alerta' : 'neutro'}`}>{APROVACAO[despesa.aprovacao]}</span>;
+}
 
 type ValorPlanilha = string | number;
 
@@ -128,6 +136,7 @@ export function Financeiro() {
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [valoresOcultos, setValoresOcultos] = useState(true);
   const dados = useMemo(() => resumoDoFinanceiro(db), [db]);
+  useLancarRecorrentes();
   const aba = SECOES.find((s) => s.id === parametros.get('aba'))?.id ?? 'eventos';
   const busca = parametros.get(`busca_${aba}`) ?? '';
   const termo = semAcentos(busca.trim());
@@ -166,7 +175,7 @@ export function Financeiro() {
     .sort((a, b) => b.evento.inicio.localeCompare(a.evento.inicio));
   const equipe = dados.equipe.filter((p) => !termo || semAcentos(`${p.nome} ${p.eventos.map((e) => e.titulo).join(' ')}`).includes(termo));
   const despesas = dados.despesasGerais.filter((d) => (!termo || semAcentos(`${d.descricao} ${db.profissionais.find((p) => p.id === d.responsavel_id)?.nome ?? ''}`).includes(termo))
-    && (!tipo || d.tipo === tipo) && (!aprovacao || d.aprovacao === aprovacao));
+    && (!tipo || (d.recorrente_id ? 'recorrente' : d.tipo) === tipo) && (!aprovacao || d.aprovacao === aprovacao));
   const adicionais = dados.adicionaisGerais.filter((a) => !termo || semAcentos(`${a.descricao} ${db.profissionais.find((p) => p.id === a.produtor_id)?.nome ?? ''}`).includes(termo));
   const paginaEventos = paginar(eventos, pagina, 6);
   const paginaEquipe = paginar(equipe, pagina, 6);
@@ -186,7 +195,7 @@ export function Financeiro() {
       } else if (aba === 'adicionais') {
         await baixarPlanilha('mundinho-kids-adicionais-produtores.xlsx', 'Adicionais gerais de produtores', ['Produtor', 'Data', 'Descrição', 'Valor', 'Situação'], adicionais.map((a) => [db.profissionais.find((p) => p.id === a.produtor_id)?.nome ?? 'Produtor não informado', a.data, a.descricao, a.valor, a.cancelado_em ? 'Cancelado' : 'Ativo']), [4]);
       } else {
-        await baixarPlanilha('mundinho-kids-financeiro-despesas.xlsx', 'Despesas gerais e insumos', ['Descrição', 'Tipo', 'Valor', 'Responsável', 'Aprovação'], despesas.map((d) => [d.descricao, d.tipo === 'insumo' ? 'Insumo' : 'Gasto extra', d.valor, db.profissionais.find((p) => p.id === d.responsavel_id)?.nome ?? 'Responsável não informado', APROVACAO[d.aprovacao]]), [3]);
+        await baixarPlanilha('mundinho-kids-financeiro-despesas.xlsx', 'Despesas gerais e insumos', ['Descrição', 'Tipo', 'Valor', 'Responsável', 'Aprovação'], despesas.map((d) => [d.descricao, rotuloTipo(d), d.valor, db.profissionais.find((p) => p.id === d.responsavel_id)?.nome ?? 'Responsável não informado', APROVACAO[d.aprovacao]]), [3]);
       }
       avisar('Planilha Excel exportada.');
     } catch {
@@ -244,6 +253,7 @@ export function Financeiro() {
         </Link>;
       })}
     </nav>
+    {aba === 'despesas' && permissoes.gestao && <DespesasRecorrentes valoresOcultos={valoresOcultos} />}
     <section className="financeiro-secao" id="financeiro-lista" aria-labelledby="financeiro-titulo">
        <div className="financeiro-secao-topo"><div>
           <h2 id="financeiro-titulo">{aba === 'eventos' ? 'Resumo por evento' : aba === 'equipe' ? 'Pagamentos pendentes' : aba === 'despesas' ? 'Despesas gerais e insumos' : 'Adicionais gerais de produtores'}</h2>
@@ -269,7 +279,7 @@ export function Financeiro() {
           <SeletorFiltro label="Recebimento" icon="dinheiro" value={situacao} options={[[ '', 'Todas as situações' ], ...Object.entries(SITUACOES)]} onChange={(v) => alterar('situacao', v)} />
         </>}
         {aba === 'despesas' && <>
-          <SeletorFiltro label="Tipo" icon="lista" value={tipo} options={[[ '', 'Todos os tipos' ], ['extra', 'Gasto extra'], ['insumo', 'Insumo']]} onChange={(v) => alterar('tipo', v)} />
+          <SeletorFiltro label="Tipo" icon="lista" value={tipo} options={[[ '', 'Todos os tipos' ], ['extra', 'Gasto extra'], ['insumo', 'Insumo'], ['recorrente', 'Recorrente']]} onChange={(v) => alterar('tipo', v)} />
           <SeletorFiltro label="Aprovação" icon="acessos" value={aprovacao} options={[[ '', 'Todas as situações' ], ...Object.entries(APROVACAO)]} onChange={(v) => alterar('aprovacao', v)} />
         </>}
         </div>}
@@ -299,20 +309,20 @@ export function Financeiro() {
        {aba === 'adicionais' && <AdicionaisProdutores adicionais={paginaAdicionais.itens} mostrarTopo={false} />}
        {aba === 'despesas' && (paginaDespesas.itens.length ? <div className="financeiro-grade">
          {paginaDespesas.itens.map((d) => permissoes.gestao ? <button type="button" className="financeiro-despesa" key={d.id} onClick={() => setDespesa({ item: d })} aria-label={`Editar despesa ${d.descricao}`}>
-          <span className="financeiro-cartao-topo"><span className="financeiro-cartao-icone"><Icone nome="dinheiro" tamanho={19} /></span><span className="selo neutro">{d.tipo === 'insumo' ? 'Insumo' : 'Gasto extra'}</span></span>
-          <strong className="financeiro-despesa-titulo">{d.descricao}</strong><span className="financeiro-data">{db.profissionais.find((p) => p.id === d.responsavel_id)?.nome ?? 'Responsável não informado'}</span>
+          <span className="financeiro-cartao-topo"><span className="financeiro-cartao-icone"><Icone nome="dinheiro" tamanho={19} /></span><span className="selo neutro">{rotuloTipo(d)}</span></span>
+          <strong className="financeiro-despesa-titulo">{d.descricao}</strong><span className="financeiro-data">{d.recorrente_id ? 'Lançada todo mês' : db.profissionais.find((p) => p.id === d.responsavel_id)?.nome ?? 'Responsável não informado'}</span>
            <strong className={`financeiro-despesa-valor${valoresOcultos ? ' valor-financeiro-oculto' : ''}`}>{moeda(d.valor)}</strong>
-          <span className="financeiro-despesa-rodape"><span className={`selo ${d.aprovacao === 'pendente' ? 'alerta' : d.aprovacao === 'aprovada' ? 'ok' : 'neutro'}`}>{APROVACAO[d.aprovacao]}</span><Icone nome="lapis" tamanho={16} /></span>
+          <span className="financeiro-despesa-rodape"><SeloAprovacao despesa={d} /><Icone nome="lapis" tamanho={16} /></span>
          </button> : <article className="financeiro-despesa" key={d.id}>
-           <span className="financeiro-cartao-topo"><span className="financeiro-cartao-icone"><Icone nome="dinheiro" tamanho={19} /></span><span className="selo neutro">{d.tipo === 'insumo' ? 'Insumo' : 'Gasto extra'}</span></span>
-           <strong className="financeiro-despesa-titulo">{d.descricao}</strong><span className="financeiro-data">{db.profissionais.find((p) => p.id === d.responsavel_id)?.nome ?? 'Responsável não informado'}</span>
+           <span className="financeiro-cartao-topo"><span className="financeiro-cartao-icone"><Icone nome="dinheiro" tamanho={19} /></span><span className="selo neutro">{rotuloTipo(d)}</span></span>
+           <strong className="financeiro-despesa-titulo">{d.descricao}</strong><span className="financeiro-data">{d.recorrente_id ? 'Lançada todo mês' : db.profissionais.find((p) => p.id === d.responsavel_id)?.nome ?? 'Responsável não informado'}</span>
            <strong className={`financeiro-despesa-valor${valoresOcultos ? ' valor-financeiro-oculto' : ''}`}>{moeda(d.valor)}</strong>
-           <span className="financeiro-despesa-rodape"><span className={`selo ${d.aprovacao === 'pendente' ? 'alerta' : d.aprovacao === 'aprovada' ? 'ok' : 'neutro'}`}>{APROVACAO[d.aprovacao]}</span></span>
+           <span className="financeiro-despesa-rodape"><SeloAprovacao despesa={d} /></span>
          </article>)}
       </div> : <Vazio icone="dinheiro" titulo="Nenhuma despesa geral lançada" filtrado={filtrado} limpar={limpar} />)}
       <Paginacao pagina={paginacao.atual} total={paginacao.totalPaginas} onMudar={mudarPagina} rotulo={`Paginação de ${SECOES.find((s) => s.id === aba)?.nome}`} />
      </section>
-     {despesa && <FormDespesa item={despesa.item} onFechar={() => setDespesa(null)} />}
+     {despesa && <FormDespesa item={despesa.item} onFechar={() => setDespesa(null)} aoSalvarRecorrente={() => alterar('aba', 'despesas')} />}
      {adicional && <FormAdicionalProdutor onFechar={() => setAdicional(false)} />}
    </Layout>;
 }

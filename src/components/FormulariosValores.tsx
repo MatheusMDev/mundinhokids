@@ -2,10 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import { Campo, Dialogo, Linha, Marcador, SeletorData, SeletorOpcao } from './Formulario';
+import { Confirmacao } from './Confirmacao';
+import { useCamposRecorrente } from './DespesasRecorrentes';
 import { SeletorBusca } from './ListaBusca';
 import { useEstado } from '../lib/estado';
 import {
-  abrirComprovanteDespesa, cancelarReserva, MAX_DESPESA_COMPROVANTE_BYTES, registrarDevolucao, salvarDespesa, salvarPagamentos, salvarRecebimento, salvarReserva, vazioParaNulo,
+  abrirComprovanteDespesa, excluirDespesa, cancelarReserva, MAX_DESPESA_COMPROVANTE_BYTES, registrarDevolucao, salvarDespesa, salvarPagamentos, salvarRecebimento, salvarReserva, vazioParaNulo,
   type DadosPagamento,
 } from '../lib/acoes';
 import { dataLonga, deCampos, hojeCampo, hora, lerValor, moeda, paraCampos } from '../lib/formato';
@@ -253,7 +255,11 @@ export function FormPagamentos({ evento, onFechar }: { evento: Evento; onFechar:
 // Despesas (gastos extras do evento e insumos)
 // ---------------------------------------------------------------------
 
-export function FormDespesa({ evento, item, onFechar }: { evento?: Evento; item?: Despesa; onFechar: () => void }) {
+export function FormDespesa({ evento, item, onFechar, aoSalvarRecorrente }: {
+  evento?: Evento; item?: Despesa; onFechar: () => void;
+  /** Informado onde dá para lançar "todo mês" (Financeiro); chamado depois de salvar a recorrente */
+  aoSalvarRecorrente?: () => void;
+}) {
   const { db, cliente, executar, permissoes, usuario, avisar } = useEstado();
   const limite = lerValor(db.configuracoes.despesa_aprovacao_acima_de ?? '');
 
@@ -266,6 +272,12 @@ export function FormDespesa({ evento, item, onFechar }: { evento?: Evento; item?
   const [arquivoComprovante, setArquivoComprovante] = useState<File | null>(null);
   const [observacoes, setObservacoes] = useState(item?.observacoes ?? '');
   const numero = lerValor(valor);
+  const [mensal, setMensal] = useState(false);
+  const [excluindo, setExcluindo] = useState(false);
+  const recorrente = useCamposRecorrente({ descricao, setDescricao, valor, setValor });
+  /** Lançamento gerado por uma recorrente: tipo e quem gastou não se aplicam */
+  const deRecorrente = !!item?.recorrente_id;
+  const podeRepetir = !!aoSalvarRecorrente && !evento && !item && permissoes.gestao && !!db.despesas_recorrentes;
 
   const pessoas = evento
     ? equipeDoEvento(db, evento.id).map((m) => m.profissional).filter((p): p is NonNullable<typeof p> => !!p && profissionalDisponivel(db, p) && (permissoes.gestao || p.id === usuario.profissionalId))
@@ -274,60 +286,88 @@ export function FormDespesa({ evento, item, onFechar }: { evento?: Evento; item?
 
   return (
     <Dialogo
-      titulo={item ? 'Alterar despesa' : evento ? `Despesa · ${evento.titulo}` : 'Despesa geral ou insumo'}
+      titulo={deRecorrente ? 'Despesa recorrente' : item ? 'Alterar despesa' : evento ? `Despesa · ${evento.titulo}` : mensal ? 'Despesa recorrente' : 'Despesa geral ou insumo'}
+      acaoExtra={item && permissoes.gestao && <>
+        <button type="button" className="botao texto-perigo" onClick={() => setExcluindo(true)}>Excluir</button>
+        {excluindo && item && <Confirmacao
+          titulo="Excluir despesa?" texto={`“${item.descricao}”, de ${moeda(item.valor)}, será apagada. Não dá para desfazer.`}
+          textoConfirmar="Excluir"
+          onCancelar={() => setExcluindo(false)}
+          onConfirmar={() => {
+            setExcluindo(false);
+            void executar(() => excluirDespesa(cliente, item.id, item.comprovante_path), 'Despesa excluída.')
+              .then((r) => { if (r === true) onFechar(); else avisar(r); });
+          }}
+        />}
+      </>}
       onFechar={onFechar}
-      textoSalvar={item ? 'Salvar' : 'Lançar despesa'}
-      validar={() => (!descricao.trim() ? 'Descreva a despesa.' : numero === null || numero <= 0 ? 'Informe um valor maior que zero.'
+      textoSalvar={item ? 'Salvar' : mensal ? 'Salvar recorrente' : 'Lançar despesa'}
+      validar={mensal ? recorrente.validar : () => (!descricao.trim() ? 'Descreva a despesa.' : numero === null || numero <= 0 ? 'Informe um valor maior que zero.'
         : responsavel && !pessoas.some((p) => p.id === responsavel) && responsavel !== item?.responsavel_id
           ? 'Este profissional não está mais disponível. Escolha outra pessoa.'
           : evento && !item && !arquivoComprovante && !comprovante.trim() ? 'Anexe o comprovante da despesa ou informe um link.' : null)}
-      onSalvar={() => executar(() => salvarDespesa(cliente, item?.id, {
+      onSalvar={mensal ? async () => {
+        const resultado = await recorrente.salvar();
+        if (resultado === true) aoSalvarRecorrente?.();
+        return resultado;
+      } : () => executar(() => salvarDespesa(cliente, item?.id, {
         evento_id: item ? item.evento_id : evento?.id ?? null, tipo, descricao: descricao.trim(), valor: numero!,
         responsavel_id: responsavel || null, comprovante: vazioParaNulo(comprovante), observacoes: vazioParaNulo(observacoes),
       }, arquivoComprovante, item?.comprovante_path), limite !== null && numero! > limite && !permissoes.gestao
         ? 'Despesa lançada. Ela aguarda a aprovação da gestão.'
         : 'Despesa lançada.')}
     >
-      <Linha>
-        <Campo rotulo="Tipo">
-          {(id) => (
-            <select id={id} value={tipo} onChange={(e) => setTipo(e.target.value as Despesa['tipo'])}>
-              <option value="extra">Gasto extra</option>
-              <option value="insumo">Insumo (reposição ou dano)</option>
-            </select>
-          )}
+      {podeRepetir && <fieldset className="frequencia">
+        <legend>Com que frequência?</legend>
+        <div className="frequencia-opcoes">
+          <label className="marcador"><input type="radio" name="frequencia" checked={!mensal} onChange={() => setMensal(false)} /><span>Uma vez só<small>Um gasto que aconteceu agora.</small></span></label>
+          <label className="marcador"><input type="radio" name="frequencia" checked={mensal} onChange={() => setMensal(true)} /><span>Todo mês (recorrente)<small>Salários, aluguel e outros gastos fixos.</small></span></label>
+        </div>
+      </fieldset>}
+      {mensal ? recorrente.campos : <>
+        <Linha>
+          {deRecorrente
+            ? <Campo rotulo="Tipo">{(id) => <input id={id} value="Despesa recorrente" disabled />}</Campo>
+            : <Campo rotulo="Tipo">
+                {(id) => (
+                  <select id={id} value={tipo} onChange={(e) => setTipo(e.target.value as Despesa['tipo'])}>
+                    <option value="extra">Gasto extra</option>
+                    <option value="insumo">Insumo (reposição ou dano)</option>
+                  </select>
+                )}
+              </Campo>}
+          <Campo rotulo="Valor (R$)" obrigatorio>{(id) => <input id={id} inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="45" required />}</Campo>
+        </Linha>
+        <Campo rotulo="Descrição" obrigatorio dica={deRecorrente ? 'A mudança vale só para este mês.' : 'Ex.: balões para a entrada, peruca nova da Princesa do Gelo.'}>
+          {(id) => <input id={id} value={descricao} onChange={(e) => setDescricao(e.target.value)} required autoFocus />}
         </Campo>
-        <Campo rotulo="Valor (R$)" obrigatorio>{(id) => <input id={id} inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="45" required />}</Campo>
-      </Linha>
-      <Campo rotulo="Descrição" obrigatorio dica="Ex.: balões para a entrada, peruca nova da Princesa do Gelo.">
-        {(id) => <input id={id} value={descricao} onChange={(e) => setDescricao(e.target.value)} required autoFocus />}
-      </Campo>
-      <Campo rotulo="Quem gastou">
-        {(id) => (
-          <SeletorBusca
-            id={id} rotulo="Quem gastou" valor={responsavel} onMudar={setResponsavel}
-            opcoes={[
-              { valor: '', texto: 'Não informado' },
-              ...(responsavelAnterior ? [{ valor: responsavelAnterior.id, texto: `${responsavelAnterior.nome} (indisponível — vínculo atual)`, desativada: true }] : []),
-              ...pessoas.map((p) => ({ valor: p.id, texto: p.nome })),
-            ]}
-          />
-        )}
-      </Campo>
-      <Campo rotulo="Link do comprovante" dica="Opcional se anexar o arquivo abaixo.">
-        {(id) => <input id={id} value={comprovante} onChange={(e) => setComprovante(e.target.value)} />}
-      </Campo>
-      <Campo rotulo={item ? 'Anexar ou trocar arquivo' : evento ? 'Foto ou PDF do comprovante *' : 'Anexar comprovante'} obrigatorio={!!evento && !item && !comprovante.trim()} dica="JPG, PNG, WEBP ou PDF · máximo de 10 MB.">
-        {(id) => <input id={id} type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setArquivoComprovante(e.target.files?.[0] ?? null)} />}
-      </Campo>
-      {arquivoComprovante && <small className="suave">{arquivoComprovante.name} · {(arquivoComprovante.size / (1024 * 1024)).toFixed(1)} MB</small>}
-      {item?.comprovante_path && <div className="acoes-linha">
-        <button type="button" className="botao pequeno" onClick={() => void abrirComprovanteDespesa(cliente, item.comprovante_path!).catch(() => avisar('Não foi possível abrir o comprovante. Tente novamente.'))}>Abrir arquivo anexado</button>
-        {!arquivoComprovante && <small className="suave">Arquivo atual: {item.comprovante_nome ?? 'comprovante'}</small>}
-      </div>}
-      <small className="sr-only">Limite do comprovante em bytes: {MAX_DESPESA_COMPROVANTE_BYTES}</small>
-      <Campo rotulo="Observações">{(id) => <input id={id} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} />}</Campo>
-      {limite !== null && <small className="suave">Despesas acima de {moeda(limite)} passam pela aprovação da gestão.</small>}
+        {!deRecorrente && <Campo rotulo="Quem gastou">
+          {(id) => (
+            <SeletorBusca
+              id={id} rotulo="Quem gastou" valor={responsavel} onMudar={setResponsavel}
+              opcoes={[
+                { valor: '', texto: 'Não informado' },
+                ...(responsavelAnterior ? [{ valor: responsavelAnterior.id, texto: `${responsavelAnterior.nome} (indisponível — vínculo atual)`, desativada: true }] : []),
+                ...pessoas.map((p) => ({ valor: p.id, texto: p.nome })),
+              ]}
+            />
+          )}
+        </Campo>}
+        <Campo rotulo="Link do comprovante" dica="Opcional se anexar o arquivo abaixo.">
+          {(id) => <input id={id} value={comprovante} onChange={(e) => setComprovante(e.target.value)} />}
+        </Campo>
+        <Campo rotulo={item ? 'Anexar ou trocar arquivo' : evento ? 'Foto ou PDF do comprovante *' : 'Anexar comprovante'} obrigatorio={!!evento && !item && !comprovante.trim()} dica="JPG, PNG, WEBP ou PDF · máximo de 10 MB.">
+          {(id) => <input id={id} type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setArquivoComprovante(e.target.files?.[0] ?? null)} />}
+        </Campo>
+        {arquivoComprovante && <small className="suave">{arquivoComprovante.name} · {(arquivoComprovante.size / (1024 * 1024)).toFixed(1)} MB</small>}
+        {item?.comprovante_path && <div className="acoes-linha">
+          <button type="button" className="botao pequeno" onClick={() => void abrirComprovanteDespesa(cliente, item.comprovante_path!).catch(() => avisar('Não foi possível abrir o comprovante. Tente novamente.'))}>Abrir arquivo anexado</button>
+          {!arquivoComprovante && <small className="suave">Arquivo atual: {item.comprovante_nome ?? 'comprovante'}</small>}
+        </div>}
+        <small className="sr-only">Limite do comprovante em bytes: {MAX_DESPESA_COMPROVANTE_BYTES}</small>
+        <Campo rotulo="Observações">{(id) => <input id={id} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} />}</Campo>
+        {limite !== null && <small className="suave">Despesas acima de {moeda(limite)} passam pela aprovação da gestão.</small>}
+      </>}
     </Dialogo>
   );
 }

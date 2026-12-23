@@ -2,7 +2,7 @@
 -- Mundinho Kids — banco de TESTE completo, gerado por npm run banco:juntar
 -- Não edite aqui: edite os arquivos de origem e gere de novo.
 -- Rodar uma única vez, num projeto novo, no SQL Editor do Supabase.
--- Partes: migrations/20261020000001_schema_v1.sql, migrations/20261020000002_ajustes_v1.sql, migrations/20261021000001_trocas_para_mim.sql, migrations/20261104000001_funcoes_do_login.sql, migrations/20261104000002_telas_do_usuario.sql, migrations/20261106000001_profissionais_disponiveis.sql, migrations/20261106000002_excluir_profissional.sql, migrations/20261107000001_notificacoes_desktop.sql, migrations/20261108000001_notificacoes_gestao.sql, migrations/20261109000001_realtime_notificacoes.sql, migrations/20261110000001_minha_conta.sql, migrations/20261110000002_aviso_conferencia_fantasias.sql, migrations/20261110000002_notificacao_remocao_evento.sql, migrations/20261110000003_despesas_so_producao.sql, migrations/20261110000004_abas_mobile.sql, migrations/20261111000001_abas_mobile.sql, migrations/20261111000002_abas_mobile_todos_menus.sql, migrations/20261111000003_limpar_vinculos_ao_remover_da_escala.sql, migrations/20261111000004_disponibilidade_semanal.sql, migrations/20261112000001_documentos_artistas.sql, migrations/20261112000002_assistente_valores.sql, migrations/20261112000003_adicionais_produtores.sql, migrations/20261112000004_renomear_supervisora_para_assistente.sql, migrations/20261112000005_comprovantes_despesas_evento.sql, migrations/20261113000001_contratos_e_videos_eventos.sql, migrations/20261113000002_multas_cancelamento.sql, migrations/20261113000003_observacoes_artistas_eventos.sql, migrations/20261119000001_seguranca_acessos.sql, migrations/20261221000001_aviso_mudanca_local.sql, migrations/20261221000002_aviso_local_gestao.sql, migrations/20261221000003_historico_so_mudancas_reais.sql, migrations/20261222000001_artista_marca_personagens.sql, migrations/20261222000002_excluir_contratante.sql, migrations/20261222000003_excluir_local.sql, seed.sql
+-- Partes: migrations/20261020000001_schema_v1.sql, migrations/20261020000002_ajustes_v1.sql, migrations/20261021000001_trocas_para_mim.sql, migrations/20261104000001_funcoes_do_login.sql, migrations/20261104000002_telas_do_usuario.sql, migrations/20261106000001_profissionais_disponiveis.sql, migrations/20261106000002_excluir_profissional.sql, migrations/20261107000001_notificacoes_desktop.sql, migrations/20261108000001_notificacoes_gestao.sql, migrations/20261109000001_realtime_notificacoes.sql, migrations/20261110000001_minha_conta.sql, migrations/20261110000002_aviso_conferencia_fantasias.sql, migrations/20261110000002_notificacao_remocao_evento.sql, migrations/20261110000003_despesas_so_producao.sql, migrations/20261110000004_abas_mobile.sql, migrations/20261111000001_abas_mobile.sql, migrations/20261111000002_abas_mobile_todos_menus.sql, migrations/20261111000003_limpar_vinculos_ao_remover_da_escala.sql, migrations/20261111000004_disponibilidade_semanal.sql, migrations/20261112000001_documentos_artistas.sql, migrations/20261112000002_assistente_valores.sql, migrations/20261112000003_adicionais_produtores.sql, migrations/20261112000004_renomear_supervisora_para_assistente.sql, migrations/20261112000005_comprovantes_despesas_evento.sql, migrations/20261113000001_contratos_e_videos_eventos.sql, migrations/20261113000002_multas_cancelamento.sql, migrations/20261113000003_observacoes_artistas_eventos.sql, migrations/20261119000001_seguranca_acessos.sql, migrations/20261221000001_aviso_mudanca_local.sql, migrations/20261221000002_aviso_local_gestao.sql, migrations/20261221000003_historico_so_mudancas_reais.sql, migrations/20261222000001_artista_marca_personagens.sql, migrations/20261222000002_excluir_contratante.sql, migrations/20261222000003_excluir_local.sql, migrations/20261223000001_despesas_recorrentes.sql, migrations/20261223000002_excluir_despesa.sql, migrations/20261223000003_excluir_recorrente.sql, seed.sql
 -- =====================================================================
 
 -- >>>>> migrations/20261020000001_schema_v1.sql
@@ -3243,6 +3243,143 @@ create policy cont_excluir on contratantes for delete to authenticated using (eh
 -- a referência de eventos.local_id recusa, para preservar o histórico (dá para desativar).
 
 create policy loc_excluir on locais for delete to authenticated using (eh_gestao());
+
+-- >>>>> migrations/20261223000001_despesas_recorrentes.sql
+
+-- Despesas que se repetem todo mês (salários, aluguel). Cada mês vira uma
+-- despesa geral comum, então totais e exportação continuam iguais.
+-- Só Direção e Gerência veem as recorrentes e o que elas geram: são salários.
+
+create table despesas_recorrentes (
+  id         uuid primary key default gen_random_uuid(),
+  descricao  text not null check (btrim(descricao) <> ''),
+  valor      numeric(10, 2) not null check (valor > 0),
+  dia        integer not null check (dia between 1 and 31),
+  inicio     date not null check (extract(day from inicio) = 1),
+  ativa      boolean not null default true,
+  criado_por uuid references usuarios (id) default auth.uid(),
+  criado_em  timestamptz not null default now()
+);
+
+alter table despesas_recorrentes enable row level security;
+create policy rec_desp_gestao on despesas_recorrentes for all to authenticated
+  using (eh_gestao()) with check (eh_gestao());
+
+alter table despesas
+  add column recorrente_id uuid references despesas_recorrentes (id),
+  add column competencia date;
+create unique index despesas_recorrente_mes_uidx
+  on despesas (recorrente_id, competencia) where recorrente_id is not null;
+
+-- Restritivas: valem por cima das permissões que já existem
+create policy desp_salarios on despesas as restrictive for select to authenticated
+  using (eh_gestao() or recorrente_id is null);
+create policy hist_salarios on historico as restrictive for select to authenticated
+  using (eh_gestao() or depois ->> 'recorrente_id' is null);
+
+-- Reativar não lança os meses em que ficou pausada
+create function retomar_despesa_recorrente() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.ativa and not old.ativa then
+    new.inicio := greatest(new.inicio, date_trunc('month', now() at time zone 'America/Sao_Paulo')::date);
+  end if;
+  return new;
+end;
+$$;
+create trigger despesa_recorrente_retomar before update on despesas_recorrentes
+  for each row execute function retomar_despesa_recorrente();
+
+-- Lança o que falta até hoje. Pode ser chamada quantas vezes for preciso.
+create function gerar_despesas_recorrentes() returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_hoje   date := (now() at time zone 'America/Sao_Paulo')::date;
+  v_limite numeric := nullif(config_texto('despesa_aprovacao_acima_de'), '')::numeric;
+  v_total  integer;
+begin
+  if not eh_gestao() then
+    raise exception 'Só a Direção e a Gerência lançam despesas recorrentes.';
+  end if;
+
+  insert into despesas (tipo, descricao, valor, aprovacao, recorrente_id, competencia)
+  select 'extra', r.descricao || ' (' || to_char(m, 'MM/YYYY') || ')', r.valor,
+         -- cadastrada pela gestão: não volta para aprovação
+         (case when r.valor > v_limite then 'aprovada' else 'nao_requer' end)::situacao_aprovacao,
+         r.id, m::date
+    from despesas_recorrentes r
+   cross join lateral generate_series(r.inicio::timestamp, date_trunc('month', v_hoje::timestamp), interval '1 month') as m
+   where r.ativa
+     and least(m::date + (r.dia - 1), (m + interval '1 month')::date - 1) <= v_hoje
+      on conflict (recorrente_id, competencia) where recorrente_id is not null do nothing;
+
+  get diagnostics v_total = row_count;
+  return v_total;
+end;
+$$;
+revoke execute on function gerar_despesas_recorrentes() from public, anon;
+grant  execute on function gerar_despesas_recorrentes() to authenticated;
+
+-- >>>>> migrations/20261223000002_excluir_despesa.sql
+
+-- A Direção e a Gerência podem excluir uma despesa. Se ela veio de uma
+-- recorrente, o mês fica anotado para não ser lançado de novo.
+
+create policy desp_excluir on despesas for delete to authenticated using (eh_gestao());
+
+alter table despesas_recorrentes add column meses_excluidos date[] not null default '{}';
+
+create function anotar_mes_excluido() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.recorrente_id is not null then
+    update despesas_recorrentes
+       set meses_excluidos = array_append(meses_excluidos, old.competencia)
+     where id = old.recorrente_id;
+  end if;
+  return old;
+end;
+$$;
+revoke execute on function anotar_mes_excluido() from public, anon, authenticated;
+
+create trigger despesa_anotar_mes_excluido after delete on despesas
+  for each row execute function anotar_mes_excluido();
+
+create or replace function gerar_despesas_recorrentes() returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_hoje   date := (now() at time zone 'America/Sao_Paulo')::date;
+  v_limite numeric := nullif(config_texto('despesa_aprovacao_acima_de'), '')::numeric;
+  v_total  integer;
+begin
+  if not eh_gestao() then
+    raise exception 'Só a Direção e a Gerência lançam despesas recorrentes.';
+  end if;
+
+  insert into despesas (tipo, descricao, valor, aprovacao, recorrente_id, competencia)
+  select 'extra', r.descricao || ' (' || to_char(m, 'MM/YYYY') || ')', r.valor,
+         -- cadastrada pela gestão: não volta para aprovação
+         (case when r.valor > v_limite then 'aprovada' else 'nao_requer' end)::situacao_aprovacao,
+         r.id, m::date
+    from despesas_recorrentes r
+   cross join lateral generate_series(r.inicio::timestamp, date_trunc('month', v_hoje::timestamp), interval '1 month') as m
+   where r.ativa
+     and not (m::date = any (r.meses_excluidos))
+     and least(m::date + (r.dia - 1), (m + interval '1 month')::date - 1) <= v_hoje
+      on conflict (recorrente_id, competencia) where recorrente_id is not null do nothing;
+
+  get diagnostics v_total = row_count;
+  return v_total;
+end;
+$$;
+
+-- >>>>> migrations/20261223000003_excluir_recorrente.sql
+
+-- "Excluir" uma recorrente tira da lista e para de lançar. A linha fica no banco
+-- porque as despesas já lançadas apontam para ela: é esse vínculo que as
+-- mantém visíveis só para a Direção e a Gerência.
+
+alter table despesas_recorrentes add column excluida boolean not null default false;
 
 -- >>>>> seed.sql
 

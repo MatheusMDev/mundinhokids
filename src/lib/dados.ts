@@ -28,11 +28,12 @@ interface LinhaHistorico {
 }
 
 export async function carregarBase(cliente: SupabaseClient): Promise<BaseDados> {
-  const [configuracoes, historico, trocasParaMim, disponiveis, ...tabelas] = await Promise.all([
+  const [configuracoes, historico, trocasParaMim, disponiveis, recorrentes, ...tabelas] = await Promise.all([
     cliente.from('configuracoes').select('chave, valor'),
     cliente.from('historico').select('*').order('em', { ascending: false }).limit(500),
     cliente.rpc('trocas_para_mim'),
     cliente.rpc('profissionais_disponiveis'),
+    cliente.from('despesas_recorrentes').select('*'),
     ...TABELAS.map((t) => cliente.from(t).select('*')),
   ]);
 
@@ -41,7 +42,9 @@ export async function carregarBase(cliente: SupabaseClient): Promise<BaseDados> 
   const funcaoAusente = !!disponiveis.error
     && ['PGRST202', '42883'].includes(disponiveis.error.code)
     && disponiveis.error.message.includes('profissionais_disponiveis');
-  const erro = [configuracoes, historico, ...(funcaoAusente ? [] : [disponiveis]), ...tabelas].find((r) => r.error)?.error;
+  // O site pode ser publicado antes de a migração ser aplicada: sem a tabela, o resto carrega
+  const semRecorrentes = !!recorrentes.error && ['PGRST205', '42P01'].includes(recorrentes.error.code);
+  const erro = [configuracoes, historico, ...(semRecorrentes ? [] : [recorrentes]), ...(funcaoAusente ? [] : [disponiveis]), ...tabelas].find((r) => r.error)?.error;
   if (erro) throw new Error(erro.message);
 
   const base = Object.fromEntries(TABELAS.map((t, i) => [t, tabelas[i].data ?? []])) as unknown as Omit<BaseDados, 'configuracoes' | 'historico' | 'trocas_para_mim'>;
@@ -69,6 +72,7 @@ export async function carregarBase(cliente: SupabaseClient): Promise<BaseDados> 
       ...m, percentual: m.percentual === null ? null : Number(m.percentual),
       valor_base: Number(m.valor_base), valor: Number(m.valor),
     })),
+    despesas_recorrentes: semRecorrentes ? undefined : (recorrentes.data ?? []).map((r) => ({ ...r, valor: Number(r.valor) })),
     trocas_para_mim: (trocasParaMim.data ?? []) as TrocaParaMim[],
     configuracoes: Object.fromEntries((configuracoes.data ?? []).map((c) => [c.chave, c.valor])),
     historico: (historico.data as LinhaHistorico[] ?? []).map((h) => resumirHistorico(h, base)).filter((h): h is Historico => h !== null),
