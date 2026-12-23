@@ -8,9 +8,11 @@ import { AdicionaisProdutores, FormAdicionalProdutor } from '../components/Adici
 import { Paginacao, paginar } from '../components/Paginacao';
 import { SeletorFiltro } from '../components/SeletorFiltro';
 import { useEstado } from '../lib/estado';
-import { resumoDoFinanceiro } from '../lib/financeiro';
+import { intervaloDoPeriodo, movimentacoes, resumoDoFinanceiro, type Periodo } from '../lib/financeiro';
+import { Movimentacoes } from '../components/Movimentacoes';
+import { FiltroPeriodo } from '../components/FiltroPeriodo';
 import { veValores } from '../lib/consultas';
-import { dataLonga, hora, iniciais, mesAno, moeda, partes, semAcentos } from '../lib/formato';
+import { chaveDia, dataLonga, hora, iniciais, moeda, semAcentos } from '../lib/formato';
 import type { Despesa } from '../lib/tipos';
 
 const SECOES = [
@@ -18,11 +20,11 @@ const SECOES = [
   { id: 'equipe', nome: 'Equipe a pagar', icone: 'pessoas' },
   { id: 'despesas', nome: 'Despesas gerais', icone: 'dinheiro' },
   { id: 'adicionais', nome: 'Adicionais gerais', icone: 'dinheiro' },
+  { id: 'movimento', nome: 'Movimentações', icone: 'calendario' },
 ] as const;
 const rotuloTipo = (d: Despesa) => (d.recorrente_id ? 'Recorrente' : d.tipo === 'insumo' ? 'Insumo' : 'Gasto extra');
 const SITUACOES = { pendente: 'Pendente', parcial: 'Parcial', pago: 'Pago' };
 const APROVACAO = { nao_requer: 'Sem aprovação necessária', pendente: 'Aguardando aprovação', aprovada: 'Aprovada', recusada: 'Recusada' };
-const mesDoEvento = (inicio: string) => { const { ano, mes } = partes(inicio); return `${ano}-${String(mes).padStart(2, '0')}`; };
 
 /** Só avisa quando a despesa pede atenção; o resto fica sem etiqueta (o <span> mantém o lápis à direita) */
 function SeloAprovacao({ despesa }: { despesa: Despesa }) {
@@ -129,21 +131,33 @@ function Vazio({ icone, titulo, filtrado, limpar }: { icone: NomeIcone; titulo: 
 }
 
 export function Financeiro() {
-  const { db, perfil, permissoes, avisar } = useEstado();
+  const { db, hoje, perfil, permissoes, avisar } = useEstado();
   const [parametros, setParametros] = useSearchParams();
   const [despesa, setDespesa] = useState<{ item?: Despesa } | null>(null);
   const [adicional, setAdicional] = useState(false);
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [valoresOcultos, setValoresOcultos] = useState(true);
-  const dados = useMemo(() => resumoDoFinanceiro(db), [db]);
   useLancarRecorrentes();
   const aba = SECOES.find((s) => s.id === parametros.get('aba'))?.id ?? 'eventos';
   const busca = parametros.get(`busca_${aba}`) ?? '';
   const termo = semAcentos(busca.trim());
-  const mes = parametros.get('mes') ?? '';
   const situacao = parametros.get('situacao') ?? '';
   const tipo = parametros.get('tipo') ?? '';
   const aprovacao = parametros.get('aprovacao') ?? '';
+  const periodo = (['anterior', 'dia', 'intervalo', 'tudo'] as const).find((p) => p === parametros.get('periodo')) ?? 'mes';
+  const dataDaUrl = (chave: string) => (/^\d{4}-\d{2}-\d{2}$/.test(parametros.get(chave) ?? '') ? parametros.get(chave)! : undefined);
+  const intervalo = intervaloDoPeriodo(periodo, chaveDia(hoje), dataDaUrl('de'), dataDaUrl('ate'));
+  const { de, ate } = intervalo ?? {};
+  const dados = useMemo(() => resumoDoFinanceiro(db, de && ate ? { de, ate } : null), [db, de, ate]);
+  const movimento = useMemo(() => movimentacoes(db, de && ate ? { de, ate } : null), [db, de, ate]);
+  const mudarPeriodo = (novo: Periodo, inicio?: string, fim?: string) => {
+    const novos = new URLSearchParams(parametros);
+    for (const [chave, valor] of [['periodo', novo === 'mes' ? '' : novo], ['de', inicio], ['ate', fim]] as const) {
+      if (valor) novos.set(chave, valor); else novos.delete(chave);
+    }
+    for (const s of SECOES) novos.delete(`pagina_${s.id}`);
+    setParametros(novos);
+  };
   const chavePagina = `pagina_${aba}`;
   const paginaPedida = Number(parametros.get(chavePagina));
   const pagina = Number.isFinite(paginaPedida) && paginaPedida >= 1 ? Math.floor(paginaPedida) : 1;
@@ -155,7 +169,7 @@ export function Financeiro() {
   };
   const limpar = () => {
     const novos = new URLSearchParams(parametros);
-    for (const chave of [`busca_${aba}`, chavePagina, ...(aba === 'eventos' ? ['mes', 'situacao'] : aba === 'despesas' ? ['tipo', 'aprovacao'] : [])]) novos.delete(chave);
+    for (const chave of [`busca_${aba}`, chavePagina, ...(aba === 'eventos' ? ['situacao'] : aba === 'despesas' ? ['tipo', 'aprovacao'] : [])]) novos.delete(chave);
     setParametros(novos);
   };
   const mudarPagina = (nova: number) => {
@@ -168,10 +182,8 @@ export function Financeiro() {
   if (!veValores(perfil)) return <Layout><section className="cartao oculto"><h1>Financeiro</h1><p>Só Direção e Gerência acessam o painel Financeiro. A Assistente consulta valores nos detalhes dos eventos.</p></section></Layout>;
 
   const { totais } = dados;
-  const meses = new Map<string, string>();
-  for (const { evento } of dados.eventos) { const { ano, mes } = partes(evento.inicio); meses.set(mesDoEvento(evento.inicio), mesAno(ano, mes)); }
   const eventos = dados.eventos.filter((r) => (!termo || semAcentos(`${r.evento.titulo} ${r.evento.aniversariante ?? ''}`).includes(termo))
-    && (!mes || mesDoEvento(r.evento.inicio) === mes) && (!situacao || r.situacao === situacao))
+    && (!situacao || r.situacao === situacao))
     .sort((a, b) => b.evento.inicio.localeCompare(a.evento.inicio));
   const equipe = dados.equipe.filter((p) => !termo || semAcentos(`${p.nome} ${p.eventos.map((e) => e.titulo).join(' ')}`).includes(termo));
   const despesas = dados.despesasGerais.filter((d) => (!termo || semAcentos(`${d.descricao} ${db.profissionais.find((p) => p.id === d.responsavel_id)?.nome ?? ''}`).includes(termo))
@@ -184,8 +196,8 @@ export function Financeiro() {
   const paginacao = aba === 'eventos' ? paginaEventos : aba === 'equipe' ? paginaEquipe : aba === 'despesas' ? paginaDespesas : paginaAdicionais;
   const total = aba === 'eventos' ? dados.eventos.length : aba === 'equipe' ? dados.equipe.length : aba === 'despesas' ? dados.despesasGerais.length : dados.adicionaisGerais.length;
   const encontrados = aba === 'eventos' ? eventos.length : aba === 'equipe' ? equipe.length : aba === 'despesas' ? despesas.length : adicionais.length;
-  const filtrado = !!termo || (aba === 'eventos' ? !!mes || !!situacao : aba === 'despesas' ? !!tipo || !!aprovacao : false);
-  const filtrosSelecionados = aba === 'eventos' ? Number(!!mes) + Number(!!situacao) : aba === 'despesas' ? Number(!!tipo) + Number(!!aprovacao) : 0;
+  const filtrado = !!termo || (aba === 'eventos' ? !!situacao : aba === 'despesas' ? !!tipo || !!aprovacao : false);
+  const filtrosSelecionados = aba === 'eventos' ? Number(!!situacao) : aba === 'despesas' ? Number(!!tipo) + Number(!!aprovacao) : 0;
   const exportarPlanilha = async () => {
     try {
       if (aba === 'eventos') {
@@ -202,9 +214,22 @@ export function Financeiro() {
       avisar('Não foi possível gerar a planilha Excel.');
     }
   };
+  const exportarMovimento = async () => {
+    try {
+      const br = (chave: string) => chave.split('-').reverse().join('/');
+      await baixarPlanilha('mundinho-kids-movimentacoes.xlsx', de && ate ? `Movimentações de ${br(de)} a ${br(ate)}` : 'Movimentações', ['Data', 'Descrição', 'Detalhe', 'Tipo', 'Entrada', 'Saída'],
+        movimento.dias.flatMap((dia) => [
+          ...dia.entradas.map((i) => [br(i.data), i.titulo, i.detalhe, i.grupo, i.valor, '']),
+          ...dia.saidas.map((i) => [br(i.data), i.titulo, i.detalhe, i.grupo, '', i.valor]),
+        ]), [5, 6]);
+      avisar('Planilha Excel exportada.');
+    } catch {
+      avisar('Não foi possível gerar a planilha Excel.');
+    }
+  };
   const indicadores: { nome: string; valor: number; detalhe: string; icone: NomeIcone; tom: string }[] = [
     { nome: 'Contratado', valor: totais.contratado, detalhe: `${dados.eventos.length} ${dados.eventos.length === 1 ? 'evento' : 'eventos'} com valores`, icone: 'arquivo', tom: 'rosa' },
-    { nome: 'Recebido', valor: totais.recebido, detalhe: `${moeda(Math.max(0, totais.contratado - totais.recebido))} a receber`, icone: 'dinheiro', tom: 'verde' },
+    { nome: 'Recebido', valor: totais.recebido, detalhe: `${moeda(dados.aReceber)} a receber`, icone: 'dinheiro', tom: 'verde' },
     { nome: 'Equipe a pagar', valor: totais.aPagar, detalhe: `${dados.equipe.length} ${dados.equipe.length === 1 ? 'profissional' : 'profissionais'}`, icone: 'pessoas', tom: 'laranja' },
     { nome: 'Despesas', valor: totais.despesas, detalhe: dados.pendentesAprovacao.length ? `${dados.pendentesAprovacao.length} para aprovar` : 'Dos eventos e gerais', icone: 'lista', tom: 'neutro' },
   ];
@@ -219,6 +244,7 @@ export function Financeiro() {
         {permissoes.gestao && <button type="button" className="botao primario" onClick={() => setDespesa({})}><Icone nome="mais" /> Lançar despesa</button>}
       </div>
     </div>
+    <FiltroPeriodo periodo={periodo} intervalo={intervalo} onMudar={mudarPeriodo} />
     <section className="financeiro-indicadores" aria-label="Resumo financeiro geral">
       {indicadores.map((i) => <article className={`financeiro-indicador ${i.tom}`} key={i.nome}>
         <div className="financeiro-indicador-topo"><span>{i.nome}</span><span className="financeiro-indicador-icone"><Icone nome={i.icone} tamanho={18} /></span></div>
@@ -244,17 +270,22 @@ export function Financeiro() {
         </li>)}
       </ul>
     </section>}
+    {dados.equipeForaDoPeriodo > 0 && <p className="periodo-aviso">
+      Há <strong className={valoresOcultos ? 'valor-financeiro-oculto' : undefined}>{moeda(dados.equipeForaDoPeriodo)}</strong> a pagar à equipe em festas de outras datas.
+      {' '}<button type="button" className="link-botao" onClick={() => mudarPeriodo('tudo')}>Ver tudo</button>
+    </p>}
     <nav className="financeiro-abas" aria-label="Seções do financeiro">
       {SECOES.map((s) => {
         const novos = new URLSearchParams(parametros); novos.set('aba', s.id);
-         const quantidade = s.id === 'eventos' ? dados.eventos.length : s.id === 'equipe' ? dados.equipe.length : s.id === 'despesas' ? dados.despesasGerais.length : dados.adicionaisGerais.length;
+         const quantidade = s.id === 'eventos' ? dados.eventos.length : s.id === 'equipe' ? dados.equipe.length : s.id === 'despesas' ? dados.despesasGerais.length : s.id === 'adicionais' ? dados.adicionaisGerais.length : movimento.entradas.length + movimento.saidas.length;
         return <Link key={s.id} to={{ pathname: '/financeiro', search: novos.toString() }} aria-current={aba === s.id ? 'page' : undefined} className={aba === s.id ? 'ativo' : ''}>
-          <Icone nome={s.icone} tamanho={18} /><span className="financeiro-aba-nome">{s.nome}</span><span className="financeiro-aba-curto">{s.id === 'eventos' ? 'Eventos' : s.id === 'equipe' ? 'Equipe' : s.id === 'despesas' ? 'Despesas' : 'Adicionais'}</span><small>{quantidade}</small>
+          <Icone nome={s.icone} tamanho={18} /><span className="financeiro-aba-nome">{s.nome}</span><span className="financeiro-aba-curto">{s.id === 'eventos' ? 'Eventos' : s.id === 'equipe' ? 'Equipe' : s.id === 'despesas' ? 'Despesas' : s.id === 'adicionais' ? 'Adicionais' : 'Movimentações'}</span><small>{quantidade}</small>
         </Link>;
       })}
     </nav>
     {aba === 'despesas' && permissoes.gestao && <DespesasRecorrentes valoresOcultos={valoresOcultos} />}
-    <section className="financeiro-secao" id="financeiro-lista" aria-labelledby="financeiro-titulo">
+    {aba === 'movimento' ? <Movimentacoes movimento={movimento} valoresOcultos={valoresOcultos} onExportar={() => void exportarMovimento()} voltarPara={`/financeiro?${parametros}`} />
+    : <section className="financeiro-secao" id="financeiro-lista" aria-labelledby="financeiro-titulo">
        <div className="financeiro-secao-topo"><div>
           <h2 id="financeiro-titulo">{aba === 'eventos' ? 'Resumo por evento' : aba === 'equipe' ? 'Pagamentos pendentes' : aba === 'despesas' ? 'Despesas gerais e insumos' : 'Adicionais gerais de produtores'}</h2>
           <p>{encontrados} de {total} {aba === 'eventos' ? 'eventos · mais recentes primeiro' : aba === 'equipe' ? 'profissionais' : aba === 'despesas' ? 'despesas' : 'adicionais'}</p>
@@ -275,12 +306,11 @@ export function Financeiro() {
         </div>
          {(aba === 'eventos' || aba === 'despesas') && <div className="financeiro-filtros-detalhes" id="financeiro-filtros-detalhes">
         {aba === 'eventos' && <>
-          <SeletorFiltro label="Mês" icon="calendario" value={mes} options={[[ '', 'Todos os meses' ], ...[...meses].sort(([a], [b]) => b.localeCompare(a))]} onChange={(v) => alterar('mes', v)} />
           <SeletorFiltro label="Recebimento" icon="dinheiro" value={situacao} options={[[ '', 'Todas as situações' ], ...Object.entries(SITUACOES)]} onChange={(v) => alterar('situacao', v)} />
         </>}
         {aba === 'despesas' && <>
           <SeletorFiltro label="Tipo" icon="lista" value={tipo} options={[[ '', 'Todos os tipos' ], ['extra', 'Gasto extra'], ['insumo', 'Insumo'], ['recorrente', 'Recorrente']]} onChange={(v) => alterar('tipo', v)} />
-          <SeletorFiltro label="Aprovação" icon="acessos" value={aprovacao} options={[[ '', 'Todas as situações' ], ...Object.entries(APROVACAO)]} onChange={(v) => alterar('aprovacao', v)} />
+          <SeletorFiltro label="Aprovação" icon="acessos" value={aprovacao} options={[[ '', 'Todas' ], ...Object.entries(APROVACAO)]} onChange={(v) => alterar('aprovacao', v)} />
         </>}
         </div>}
       </div>
@@ -321,7 +351,7 @@ export function Financeiro() {
          </article>)}
       </div> : <Vazio icone="dinheiro" titulo="Nenhuma despesa geral lançada" filtrado={filtrado} limpar={limpar} />)}
       <Paginacao pagina={paginacao.atual} total={paginacao.totalPaginas} onMudar={mudarPagina} rotulo={`Paginação de ${SECOES.find((s) => s.id === aba)?.nome}`} />
-     </section>
+     </section>}
      {despesa && <FormDespesa item={despesa.item} onFechar={() => setDespesa(null)} aoSalvarRecorrente={() => alterar('aba', 'despesas')} />}
      {adicional && <FormAdicionalProdutor onFechar={() => setAdicional(false)} />}
    </Layout>;

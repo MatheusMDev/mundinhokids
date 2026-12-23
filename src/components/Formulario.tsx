@@ -6,6 +6,7 @@ import { diasDoMes, mesSeguinte, type Mes } from './Calendario';
 import { Icone } from './Icone';
 import { Confirmacao } from './Confirmacao';
 import { OpcoesComBusca } from './ListaBusca';
+import { mostrarLista } from '../lib/rolagem';
 import { mesAno, semAcentos } from '../lib/formato';
 
 interface PropsDialogo {
@@ -161,7 +162,7 @@ export function SeletorMultiplo({ rotulo, opcoes, marcados, onMudar, vazio, pesq
         <i aria-hidden="true" />
       </button>
       {aberto && opcoes.length > 0 && (
-        <div className="seletor-multiplo-menu" role="listbox" aria-label={rotulo}>
+        <div ref={mostrarLista} className="seletor-multiplo-menu" role="listbox" aria-label={rotulo}>
           {pesquisavel && (
             <input
               type="search" className="seletor-multiplo-busca" value={busca} autoFocus
@@ -220,7 +221,11 @@ export function SeletorOpcao({ rotulo, valor, opcoes, onMudar, disabled, pesquis
   );
 }
 
-export function SeletorData({ rotulo, valor, onMudar }: { rotulo: string; valor: string; onMudar: (valor: string) => void }) {
+export function SeletorData({ rotulo, valor, onMudar, obrigatoria }: {
+  rotulo: string; valor: string; onMudar: (valor: string) => void;
+  /** Sem o botão "Limpar data" */
+  obrigatoria?: boolean;
+}) {
   const hoje = new Date();
   const [aberto, setAberto] = useState(false);
   const [mes, setMes] = useState<Mes>(() => {
@@ -251,7 +256,7 @@ export function SeletorData({ rotulo, valor, onMudar }: { rotulo: string; valor:
         <div className="seletor-data-grade">
           {diasDoMes(mes).map((dia) => <button key={dia.chave} type="button" className={`${dia.doMes ? '' : 'fora '}${dia.chave === valor ? 'selecionado' : ''}`} onClick={() => { if (dia.doMes) { onMudar(dia.chave); setAberto(false); } }}>{dia.dia}</button>)}
         </div>
-        {valor && <button type="button" className="seletor-data-limpar" onClick={() => { onMudar(''); setAberto(false); }}>Limpar data</button>}
+        {valor && !obrigatoria && <button type="button" className="seletor-data-limpar" onClick={() => { onMudar(''); setAberto(false); }}>Limpar data</button>}
       </div>}
     </div>
   );
