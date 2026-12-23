@@ -215,8 +215,27 @@ export interface Despesa {
   comprovante_tamanho?: number | null;
   aprovacao: SituacaoAprovacao;
   observacoes: string | null;
+  /** Preenchidos quando a despesa veio de uma recorrente */
+  recorrente_id?: string | null;
+  competencia?: string | null;
   criado_por: string | null;
   criado_em: string;
+}
+
+/** Gasto que se repete todo mês (salários, aluguel): gera uma despesa geral por mês */
+export interface DespesaRecorrente {
+  id: string;
+  descricao: string;
+  valor: number;
+  /** Dia do mês em que é lançada; em mês mais curto, vale o último dia */
+  dia: number;
+  /** Primeiro dia do mês em que começa (AAAA-MM-DD) */
+  inicio: string;
+  ativa: boolean;
+  /** Meses cujo lançamento foi excluído e não deve voltar */
+  meses_excluidos?: string[];
+  /** Sai da lista, mas fica no banco por causa do que já foi lançado */
+  excluida?: boolean;
 }
 
 export interface AdicionalProdutor {
@@ -326,6 +345,8 @@ export interface BaseDados {
   recebimentos: Recebimento[];
   pagamentos_profissionais: PagamentoProfissional[];
   despesas: Despesa[];
+  /** Ausente enquanto a migração das recorrentes não foi aplicada no banco */
+  despesas_recorrentes?: DespesaRecorrente[];
   adicionais_produtores: AdicionalProdutor[];
   substituicoes: Substituicao[];
   conferencias_fantasia: ConferenciaFantasia[];

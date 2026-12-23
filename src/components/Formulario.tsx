@@ -1,8 +1,10 @@
-// Janela de formulário (diálogo nativo: Esc fecha e o foco fica dentro) e campos.
+// Janela de formulário (diálogo nativo: o foco fica dentro) e campos.
+// Clicar fora não fecha; Esc, ✕ e Voltar confirmam antes de descartar o que foi preenchido.
 
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { diasDoMes, mesSeguinte, type Mes } from './Calendario';
 import { Icone } from './Icone';
+import { Confirmacao } from './Confirmacao';
 import { OpcoesComBusca } from './ListaBusca';
 import { mesAno, semAcentos } from '../lib/formato';
 
@@ -17,14 +19,33 @@ interface PropsDialogo {
   perigo?: boolean;
   /** Validação antes de enviar; devolve a mensagem de erro ou null */
   validar?: () => string | null;
+  /** Ação à esquerda no rodapé, longe do Salvar (ex.: excluir) */
+  acaoExtra?: ReactNode;
   children: ReactNode;
 }
 
-export function Dialogo({ titulo, className, onFechar, onSalvar, textoSalvar = 'Salvar', perigo, validar, children }: PropsDialogo) {
+export function Dialogo({ titulo, className, onFechar, onSalvar, textoSalvar = 'Salvar', perigo, validar, acaoExtra, children }: PropsDialogo) {
   const ref = useRef<HTMLDialogElement>(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const idTitulo = useId();
+  /** A pessoa mexeu em algum campo desde que a janela abriu */
+  const [alterado, setAlterado] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+
+  function fechar() {
+    if (salvando) return;
+    if (alterado) setConfirmando(true);
+    else onFechar();
+  }
+
+  // Fechar ou recarregar a aba do navegador também pede confirmação
+  useEffect(() => {
+    if (!alterado) return;
+    const avisar = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', avisar);
+    return () => window.removeEventListener('beforeunload', avisar);
+  }, [alterado]);
 
   useEffect(() => {
     const dialogo = ref.current;
@@ -51,23 +72,37 @@ export function Dialogo({ titulo, className, onFechar, onSalvar, textoSalvar = '
   return (
     <dialog
       ref={ref} className={`dialogo${className ? ` ${className}` : ''}`} aria-labelledby={idTitulo}
-      onCancel={(e) => { e.preventDefault(); if (!salvando) onFechar(); }}
-      onClick={(e) => { if (e.target === ref.current && !salvando) onFechar(); }}
+      onCancel={(e) => { e.preventDefault(); fechar(); }}
+      // Tratado na tecla: no segundo Esc seguido o navegador fecha sem passar pelo onCancel
+      onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); fechar(); } }}
     >
       <form onSubmit={enviar} noValidate={false}>
         <header className="dialogo-topo">
           <h2 id={idTitulo}>{titulo}</h2>
-          <button type="button" className="icone-botao" onClick={onFechar} aria-label="Fechar" disabled={salvando}>✕</button>
+          <button type="button" className="icone-botao" onClick={fechar} aria-label="Fechar" disabled={salvando}>✕</button>
         </header>
-        <div className="dialogo-corpo">{children}</div>
+        <div
+          className="dialogo-corpo"
+          onInputCapture={() => setAlterado(true)}
+          // Seletores e calendário são botões: não disparam "input"
+          onClickCapture={(e) => { if ((e.target as Element).closest('button')) setAlterado(true); }}
+        >
+          {children}
+        </div>
         <footer className="dialogo-rodape">
           {erro && <p className="erro" role="alert">{erro}</p>}
-          <button type="button" className="botao" onClick={onFechar} disabled={salvando}>Voltar</button>
+          {acaoExtra && <div className="dialogo-acao-extra">{acaoExtra}</div>}
+          <button type="button" className="botao" onClick={fechar} disabled={salvando}>Voltar</button>
           <button type="submit" className={`botao ${perigo ? 'perigo' : 'primario'}`} disabled={salvando}>
             {salvando ? 'Salvando…' : textoSalvar}
           </button>
         </footer>
       </form>
+      {confirmando && <Confirmacao
+        titulo="Fechar sem salvar?" texto="O que você preencheu será perdido."
+        textoCancelar="Continuar preenchendo" textoConfirmar="Descartar"
+        onCancelar={() => setConfirmando(false)} onConfirmar={onFechar}
+      />}
     </dialog>
   );
 }

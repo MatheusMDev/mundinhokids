@@ -1395,6 +1395,14 @@ h3 { font-size: 15px; font-weight: 800; }
 .dialogo-corpo { min-height: 0; flex: 1; padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
 .dialogo-rodape { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--borda); flex-wrap: wrap; }
 .dialogo-rodape .erro { margin-right: auto; flex-basis: 100%; }
+.dialogo-acao-extra { margin-right: auto; }
+.frequencia { flex: none; min-width: 0; margin: 0; padding: 0; border: 0; }
+.frequencia legend { margin-bottom: 8px; padding: 0; font-size: 13px; font-weight: 700; }
+.frequencia-opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.frequencia .marcador { align-items: flex-start; gap: 10px; margin: 0; padding: 12px 14px; border: 1px solid var(--borda); border-radius: 12px; cursor: pointer; }
+.frequencia .marcador:has(input:checked) { border-color: var(--marca); background: var(--marca-suave); }
+.dialogo.confirmacao { width: min(420px, calc(100vw - 32px)); }
+.confirmacao-corpo { display: flex; flex-direction: column; gap: 8px; padding: 20px; }
 
 .linha-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
 .campo { display: flex; flex-direction: column; gap: 6px; min-width: 0; border: 0; margin: 0; padding: 0; }

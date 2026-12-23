@@ -37,3 +37,19 @@ export function resumoDoFinanceiro(db: BaseDados) {
   totais.aPagar = pagamentosPendentes.reduce((s, p) => s + p.total, 0);
   return { eventos, despesasGerais, adicionaisGerais, multasCancelamento, pendentesAprovacao, totais, equipe: pagamentosPendentes };
 }
+
+/** Há recorrente ativa com o dia já alcançado e ainda sem a despesa daquele mês? `hoje` é AAAA-MM-DD. */
+export function temRecorrentePendente(db: BaseDados, hoje: string) {
+  return (db.despesas_recorrentes ?? []).some((r) => {
+    if (!r.ativa) return false;
+    let [ano, mes] = r.inicio.split('-').map(Number);
+    for (;;) {
+      const prefixo = `${ano}-${String(mes).padStart(2, '0')}`;
+      const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+      if (`${prefixo}-${String(Math.min(r.dia, ultimo)).padStart(2, '0')}` > hoje) return false;
+      if (!r.meses_excluidos?.some((m) => m.startsWith(prefixo))
+        && !db.despesas.some((d) => d.recorrente_id === r.id && d.competencia?.startsWith(prefixo))) return true;
+      if (++mes > 12) { mes = 1; ano++; }
+    }
+  });
+}
