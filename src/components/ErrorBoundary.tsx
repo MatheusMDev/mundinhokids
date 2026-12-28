@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { TelaErro } from '../pages/Erro';
+import { registrar } from '../lib/registros';
 
 interface Props {
   children: ReactNode;
@@ -24,6 +25,7 @@ class CapturaErro extends Component<PropsCaptura, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Erro inesperado na aplicação:', error, info.componentStack);
+    registrar('erro_tela', { mensagem: String(error.message).slice(0, 500), onde: info.componentStack?.slice(0, 1000) });
   }
 
   componentDidUpdate(anterior: PropsCaptura) {

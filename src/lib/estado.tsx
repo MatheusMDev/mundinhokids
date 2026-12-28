@@ -7,6 +7,7 @@ import type { BaseDados, PerfilAcesso } from './tipos';
 import type { PerfilTela } from './consultas';
 import { carregarBase } from './dados';
 import { criarRecarga, type Recarga } from './recarga';
+import { enviarRegistros, registrar, registrarAbertura } from './registros';
 import { traduzirErro } from './erros';
 import { sairDesteAparelho, supabase } from './supabase';
 import { Login } from '../pages/Login';
@@ -212,6 +213,9 @@ function ProvedorSupabase({ cliente, children }: { cliente: SupabaseClient; chil
     setDb(null);
     setErro(null);
     if (!uid) return;
+    registrarAbertura();
+    let falhando = false;
+    let carregou = false;
     // Uma por login: trocar/sair invalida respostas de consultas da sessão anterior.
     const atual = criarRecarga({
       buscar: () => carregarBase(cliente),
@@ -219,8 +223,17 @@ function ProvedorSupabase({ cliente, children }: { cliente: SupabaseClient; chil
         setErro(null);
         setDb(novaBase);
         setHoje(new Date().toISOString());
+        falhando = false;
+        carregou = true;
+        void enviarRegistros();
       },
-      falhar: (e) => setErro(e instanceof Error ? e.message : String(e)),
+      falhar: (e) => {
+        const mensagem = e instanceof Error ? e.message : String(e);
+        // Só a primeira falha de cada sequência
+        if (!falhando) registrar('falha_busca', { mensagem, ja_tinha_dados: carregou, online: navigator.onLine });
+        falhando = true;
+        setErro(mensagem);
+      },
     });
     recarga.current = atual;
     void atual.buscarAgora();
@@ -317,7 +330,8 @@ function ProvedorSupabase({ cliente, children }: { cliente: SupabaseClient; chil
       />
     );
   }
-  if (erro) {
+  // Com os dados já na tela, uma falha não derruba o que a pessoa está fazendo
+  if (erro && !db) {
     return (
       <TelaSimples
         titulo={telaFinanceiro ? 'Não foi possível carregar o Financeiro' : 'Não foi possível carregar os dados'}
@@ -343,7 +357,17 @@ function ProvedorSupabase({ cliente, children }: { cliente: SupabaseClient; chil
       />
     );
   }
-  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
+  return (
+    <Contexto.Provider value={valor}>
+      {children}
+      {erro && (
+        <div className="aviso-conexao" role="status">
+          Sem atualizar no momento. Confira a internet.
+          <button type="button" onClick={() => void recarregar()}>Tentar agora</button>
+        </div>
+      )}
+    </Contexto.Provider>
+  );
 }
 
 export function useEstado(): Estado {

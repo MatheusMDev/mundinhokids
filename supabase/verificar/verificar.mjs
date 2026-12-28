@@ -37,6 +37,7 @@ const MIGRACOES = [
   'migrations/20261223000002_excluir_despesa.sql',
   'migrations/20261223000003_excluir_recorrente.sql',
   'migrations/20261228000001_excluir_evento.sql',
+  'migrations/20261228000002_registros_app.sql',
 ];
 
 const pasta = (arquivo) => fileURLToPath(new URL(`../${arquivo}`, import.meta.url));
@@ -829,6 +830,20 @@ await teste('só a gestão exclui evento, e só o que não tem equipe nem dinhei
       + (select count(*) from evento_financeiro where evento_id = '${COPIA}') as n`);
     if (!assistente.includes('Só a Direção') || !comEquipe.includes('Tire a equipe') || !comDinheiro.includes('dinheiro')
       || limpa !== 'excluiu' || restou !== 0) throw new Error([assistente, comEquipe, comDinheiro, limpa, restou].join(' | '));
+    await tx.rollback();
+  }).catch((e) => { if (!e.message.includes('rollback')) throw e; });
+});
+
+await teste('o app grava registros, mas ninguém lê pela tabela', async () => {
+  await db.transaction(async (tx) => {
+    await tx.exec(`set local role authenticated; set local app.uid = '${LOGIN.assistente}'`);
+    await tx.exec(`select registrar_app('abriu', '{"como":"reload"}', 'Teste')`);
+    await tx.exec('savepoint s');
+    let leu = true;
+    try { await tx.query('select * from registros_app'); } catch { leu = false; await tx.exec('rollback to savepoint s'); }
+    await tx.exec('reset role');
+    const gravados = await qtd(tx, `select count(*) as n from registros_app where usuario_id = '${LOGIN.assistente}'`);
+    if (leu || gravados !== 1) throw new Error(`leu ${leu}, gravados ${gravados}`);
     await tx.rollback();
   }).catch((e) => { if (!e.message.includes('rollback')) throw e; });
 });

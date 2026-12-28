@@ -2,7 +2,7 @@
 -- Mundinho Kids — banco de TESTE completo, gerado por npm run banco:juntar
 -- Não edite aqui: edite os arquivos de origem e gere de novo.
 -- Rodar uma única vez, num projeto novo, no SQL Editor do Supabase.
--- Partes: migrations/20261020000001_schema_v1.sql, migrations/20261020000002_ajustes_v1.sql, migrations/20261021000001_trocas_para_mim.sql, migrations/20261104000001_funcoes_do_login.sql, migrations/20261104000002_telas_do_usuario.sql, migrations/20261106000001_profissionais_disponiveis.sql, migrations/20261106000002_excluir_profissional.sql, migrations/20261107000001_notificacoes_desktop.sql, migrations/20261108000001_notificacoes_gestao.sql, migrations/20261109000001_realtime_notificacoes.sql, migrations/20261110000001_minha_conta.sql, migrations/20261110000002_aviso_conferencia_fantasias.sql, migrations/20261110000002_notificacao_remocao_evento.sql, migrations/20261110000003_despesas_so_producao.sql, migrations/20261110000004_abas_mobile.sql, migrations/20261111000001_abas_mobile.sql, migrations/20261111000002_abas_mobile_todos_menus.sql, migrations/20261111000003_limpar_vinculos_ao_remover_da_escala.sql, migrations/20261111000004_disponibilidade_semanal.sql, migrations/20261112000001_documentos_artistas.sql, migrations/20261112000002_assistente_valores.sql, migrations/20261112000003_adicionais_produtores.sql, migrations/20261112000004_renomear_supervisora_para_assistente.sql, migrations/20261112000005_comprovantes_despesas_evento.sql, migrations/20261113000001_contratos_e_videos_eventos.sql, migrations/20261113000002_multas_cancelamento.sql, migrations/20261113000003_observacoes_artistas_eventos.sql, migrations/20261119000001_seguranca_acessos.sql, migrations/20261221000001_aviso_mudanca_local.sql, migrations/20261221000002_aviso_local_gestao.sql, migrations/20261221000003_historico_so_mudancas_reais.sql, migrations/20261222000001_artista_marca_personagens.sql, migrations/20261222000002_excluir_contratante.sql, migrations/20261222000003_excluir_local.sql, migrations/20261223000001_despesas_recorrentes.sql, migrations/20261223000002_excluir_despesa.sql, migrations/20261223000003_excluir_recorrente.sql, migrations/20261228000001_excluir_evento.sql, seed.sql
+-- Partes: migrations/20261020000001_schema_v1.sql, migrations/20261020000002_ajustes_v1.sql, migrations/20261021000001_trocas_para_mim.sql, migrations/20261104000001_funcoes_do_login.sql, migrations/20261104000002_telas_do_usuario.sql, migrations/20261106000001_profissionais_disponiveis.sql, migrations/20261106000002_excluir_profissional.sql, migrations/20261107000001_notificacoes_desktop.sql, migrations/20261108000001_notificacoes_gestao.sql, migrations/20261109000001_realtime_notificacoes.sql, migrations/20261110000001_minha_conta.sql, migrations/20261110000002_aviso_conferencia_fantasias.sql, migrations/20261110000002_notificacao_remocao_evento.sql, migrations/20261110000003_despesas_so_producao.sql, migrations/20261110000004_abas_mobile.sql, migrations/20261111000001_abas_mobile.sql, migrations/20261111000002_abas_mobile_todos_menus.sql, migrations/20261111000003_limpar_vinculos_ao_remover_da_escala.sql, migrations/20261111000004_disponibilidade_semanal.sql, migrations/20261112000001_documentos_artistas.sql, migrations/20261112000002_assistente_valores.sql, migrations/20261112000003_adicionais_produtores.sql, migrations/20261112000004_renomear_supervisora_para_assistente.sql, migrations/20261112000005_comprovantes_despesas_evento.sql, migrations/20261113000001_contratos_e_videos_eventos.sql, migrations/20261113000002_multas_cancelamento.sql, migrations/20261113000003_observacoes_artistas_eventos.sql, migrations/20261119000001_seguranca_acessos.sql, migrations/20261221000001_aviso_mudanca_local.sql, migrations/20261221000002_aviso_local_gestao.sql, migrations/20261221000003_historico_so_mudancas_reais.sql, migrations/20261222000001_artista_marca_personagens.sql, migrations/20261222000002_excluir_contratante.sql, migrations/20261222000003_excluir_local.sql, migrations/20261223000001_despesas_recorrentes.sql, migrations/20261223000002_excluir_despesa.sql, migrations/20261223000003_excluir_recorrente.sql, migrations/20261228000001_excluir_evento.sql, migrations/20261228000002_registros_app.sql, seed.sql
 -- =====================================================================
 
 -- >>>>> migrations/20261020000001_schema_v1.sql
@@ -3383,7 +3383,7 @@ alter table despesas_recorrentes add column excluida boolean not null default fa
 
 -- >>>>> migrations/20261228000001_excluir_evento.sql
 
--- A Direção e a Gerência podem excluir um evento cadastrado por engano (ex.: em dobro).
+-- A Direção e a Gerência podem excluir um evento cadastrado por engano (ex.: duplicado).
 -- Quem tem dinheiro, vídeo, conferência ou equipe não sai: para esses existe o cancelamento.
 -- A tabela continua sem permissão de delete; a exclusão só acontece por esta função.
 
@@ -3439,6 +3439,44 @@ end;
 $$;
 revoke execute on function excluir_evento(uuid) from public, anon;
 grant execute on function excluir_evento(uuid) to authenticated;
+
+-- >>>>> migrations/20261228000002_registros_app.sql
+
+-- Registro do que acontece nos aparelhos (app aberto do zero, falha na busca, erro na tela),
+-- para investigar reclamações de "caiu" ou "recarregou sozinho". Nada do que se digita é guardado.
+-- Ninguém lê nem grava pela tabela: o app grava por registrar_app e a consulta é no SQL Editor.
+
+create table registros_app (
+  id         bigint generated always as identity primary key,
+  usuario_id uuid,
+  tipo       text not null,
+  detalhe    jsonb not null default '{}',
+  aparelho   text,
+  em         timestamptz not null default now()
+);
+alter table registros_app enable row level security;
+revoke all on registros_app from anon, authenticated;
+create index registros_app_em_idx on registros_app (em);
+
+create function registrar_app(p_tipo text, p_detalhe jsonb, p_aparelho text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    return;
+  end if;
+  -- guarda só os últimos 30 dias
+  delete from registros_app where em < now() - interval '30 days';
+  insert into registros_app (usuario_id, tipo, detalhe, aparelho)
+  values (
+    auth.uid(),
+    left(p_tipo, 40),
+    case when p_detalhe is null or pg_column_size(p_detalhe) > 4000 then '{}'::jsonb else p_detalhe end,
+    left(p_aparelho, 300)
+  );
+end;
+$$;
+revoke execute on function registrar_app(text, jsonb, text) from public, anon;
+grant execute on function registrar_app(text, jsonb, text) to authenticated;
 
 -- >>>>> seed.sql
 

@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { ProvedorEstado } from './lib/estado';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AbrirNotificacao } from './components/AbrirNotificacao';
 import { Painel } from './pages/Painel';
 import { DetalheEvento } from './pages/DetalheEvento';
 import { PdfEvento } from './pages/PdfEvento';
@@ -18,6 +19,7 @@ export function App() {
   return (
     <ProvedorEstado>
       <BrowserRouter>
+        <AbrirNotificacao />
         <ErrorBoundary>
           <Routes>
             <Route path="/" element={<Restrita tela="painel"><Painel /></Restrita>} />
