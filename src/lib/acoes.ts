@@ -124,20 +124,42 @@ export type DadosEvento = Pick<Evento,
   | 'tem_maquiagem' | 'maquiagem_pessoas' | 'orientacoes'>;
 
 /**
+ * Insere com o id escolhido pelo formulário. Se uma tentativa anterior já tinha criado o
+ * evento (o valor falhou, ou a resposta se perdeu), atualiza o mesmo em vez de criar outro.
+ */
+async function criarEvento(c: Cliente, id: string, dados: DadosEvento): Promise<string> {
+  const { error } = await c.from('eventos').insert({ id, ...dados });
+  if (!error) return id;
+  if (error.code !== '23505') throw error;
+  const { inicio, fim, ...semHorario } = dados;
+  const [atual] = ok(await c.from('eventos').update(semHorario).eq('id', id).select('inicio, fim')) as { inicio: string; fim: string }[];
+  if (!atual) throw new SemPermissao();
+  if (Date.parse(atual.inicio) !== Date.parse(inicio) || Date.parse(atual.fim) !== Date.parse(fim)) {
+    throw new Error('Este evento já foi criado com outra data ou horário. Feche a janela e use Remarcar.');
+  }
+  return id;
+}
+
+/**
  * Cria o evento ou atualiza os dados. Data e horário de um evento existente só
  * mudam pela remarcação (o banco recusa a alteração direta), por isso ficam de fora.
  */
 export async function salvarEvento(
-  c: Cliente, id: string | undefined, dados: DadosEvento, valorContratado: number | null,
+  c: Cliente, id: string | undefined, dados: DadosEvento, valorContratado: number | null, novoId = crypto.randomUUID() as string,
 ): Promise<string> {
   const { inicio, fim, ...semHorario } = dados;
-  const eventoId = await salvar(c, 'eventos', id, id ? semHorario : { ...semHorario, inicio, fim });
+  const eventoId = id ? await salvar(c, 'eventos', id, semHorario) : await criarEvento(c, novoId, dados);
   if (valorContratado !== null) {
     ok(await c.from('evento_financeiro').upsert({
       evento_id: eventoId, valor_contratado: valorContratado, atualizado_em: new Date().toISOString(),
     }));
   }
   return eventoId;
+}
+
+/** Só para cadastro errado ou duplicado o banco recusa quem tem equipe ou dinheiro */
+export async function excluirEvento(c: Cliente, id: string) {
+  ok(await c.rpc('excluir_evento', { p_evento_id: id }));
 }
 
 export async function adicionarOrientacaoEvento(c: Cliente, id: string, atuais: string | null, nova: string) {

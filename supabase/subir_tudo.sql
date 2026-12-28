@@ -2,7 +2,7 @@
 -- Mundinho Kids — banco de TESTE completo, gerado por npm run banco:juntar
 -- Não edite aqui: edite os arquivos de origem e gere de novo.
 -- Rodar uma única vez, num projeto novo, no SQL Editor do Supabase.
--- Partes: migrations/20261020000001_schema_v1.sql, migrations/20261020000002_ajustes_v1.sql, migrations/20261021000001_trocas_para_mim.sql, migrations/20261104000001_funcoes_do_login.sql, migrations/20261104000002_telas_do_usuario.sql, migrations/20261106000001_profissionais_disponiveis.sql, migrations/20261106000002_excluir_profissional.sql, migrations/20261107000001_notificacoes_desktop.sql, migrations/20261108000001_notificacoes_gestao.sql, migrations/20261109000001_realtime_notificacoes.sql, migrations/20261110000001_minha_conta.sql, migrations/20261110000002_aviso_conferencia_fantasias.sql, migrations/20261110000002_notificacao_remocao_evento.sql, migrations/20261110000003_despesas_so_producao.sql, migrations/20261110000004_abas_mobile.sql, migrations/20261111000001_abas_mobile.sql, migrations/20261111000002_abas_mobile_todos_menus.sql, migrations/20261111000003_limpar_vinculos_ao_remover_da_escala.sql, migrations/20261111000004_disponibilidade_semanal.sql, migrations/20261112000001_documentos_artistas.sql, migrations/20261112000002_assistente_valores.sql, migrations/20261112000003_adicionais_produtores.sql, migrations/20261112000004_renomear_supervisora_para_assistente.sql, migrations/20261112000005_comprovantes_despesas_evento.sql, migrations/20261113000001_contratos_e_videos_eventos.sql, migrations/20261113000002_multas_cancelamento.sql, migrations/20261113000003_observacoes_artistas_eventos.sql, migrations/20261119000001_seguranca_acessos.sql, migrations/20261221000001_aviso_mudanca_local.sql, migrations/20261221000002_aviso_local_gestao.sql, migrations/20261221000003_historico_so_mudancas_reais.sql, migrations/20261222000001_artista_marca_personagens.sql, migrations/20261222000002_excluir_contratante.sql, migrations/20261222000003_excluir_local.sql, migrations/20261223000001_despesas_recorrentes.sql, migrations/20261223000002_excluir_despesa.sql, migrations/20261223000003_excluir_recorrente.sql, seed.sql
+-- Partes: migrations/20261020000001_schema_v1.sql, migrations/20261020000002_ajustes_v1.sql, migrations/20261021000001_trocas_para_mim.sql, migrations/20261104000001_funcoes_do_login.sql, migrations/20261104000002_telas_do_usuario.sql, migrations/20261106000001_profissionais_disponiveis.sql, migrations/20261106000002_excluir_profissional.sql, migrations/20261107000001_notificacoes_desktop.sql, migrations/20261108000001_notificacoes_gestao.sql, migrations/20261109000001_realtime_notificacoes.sql, migrations/20261110000001_minha_conta.sql, migrations/20261110000002_aviso_conferencia_fantasias.sql, migrations/20261110000002_notificacao_remocao_evento.sql, migrations/20261110000003_despesas_so_producao.sql, migrations/20261110000004_abas_mobile.sql, migrations/20261111000001_abas_mobile.sql, migrations/20261111000002_abas_mobile_todos_menus.sql, migrations/20261111000003_limpar_vinculos_ao_remover_da_escala.sql, migrations/20261111000004_disponibilidade_semanal.sql, migrations/20261112000001_documentos_artistas.sql, migrations/20261112000002_assistente_valores.sql, migrations/20261112000003_adicionais_produtores.sql, migrations/20261112000004_renomear_supervisora_para_assistente.sql, migrations/20261112000005_comprovantes_despesas_evento.sql, migrations/20261113000001_contratos_e_videos_eventos.sql, migrations/20261113000002_multas_cancelamento.sql, migrations/20261113000003_observacoes_artistas_eventos.sql, migrations/20261119000001_seguranca_acessos.sql, migrations/20261221000001_aviso_mudanca_local.sql, migrations/20261221000002_aviso_local_gestao.sql, migrations/20261221000003_historico_so_mudancas_reais.sql, migrations/20261222000001_artista_marca_personagens.sql, migrations/20261222000002_excluir_contratante.sql, migrations/20261222000003_excluir_local.sql, migrations/20261223000001_despesas_recorrentes.sql, migrations/20261223000002_excluir_despesa.sql, migrations/20261223000003_excluir_recorrente.sql, migrations/20261228000001_excluir_evento.sql, seed.sql
 -- =====================================================================
 
 -- >>>>> migrations/20261020000001_schema_v1.sql
@@ -3380,6 +3380,65 @@ $$;
 -- mantém visíveis só para a Direção e a Gerência.
 
 alter table despesas_recorrentes add column excluida boolean not null default false;
+
+-- >>>>> migrations/20261228000001_excluir_evento.sql
+
+-- A Direção e a Gerência podem excluir um evento cadastrado por engano (ex.: em dobro).
+-- Quem tem dinheiro, vídeo, conferência ou equipe não sai: para esses existe o cancelamento.
+-- A tabela continua sem permissão de delete; a exclusão só acontece por esta função.
+
+create function excluir_evento(p_evento_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_evento eventos%rowtype;
+begin
+  if not coalesce(eh_gestao(), false) then
+    raise exception 'Só a Direção e a Gerência excluem eventos.';
+  end if;
+
+  select * into v_evento from eventos where id = p_evento_id for update;
+  if not found then
+    raise exception 'Este evento não existe mais. Atualize a página.';
+  end if;
+
+  if v_evento.situacao = 'realizado' then
+    raise exception 'Um evento realizado não pode ser excluído.';
+  end if;
+  if exists (select 1 from recebimentos where evento_id = p_evento_id)
+     or exists (select 1 from pagamentos_profissionais where evento_id = p_evento_id and situacao = 'pago')
+     or exists (select 1 from despesas where evento_id = p_evento_id)
+     or exists (select 1 from multas_cancelamento where evento_id = p_evento_id) then
+    raise exception 'Este evento tem dinheiro lançado (recebimento, pagamento, despesa ou multa). Use o cancelamento.';
+  end if;
+  if exists (select 1 from videos_eventos where evento_id = p_evento_id)
+     or exists (select 1 from conferencias_fantasia where evento_id = p_evento_id) then
+    raise exception 'Este evento tem vídeo ou conferência de fantasia. Use o cancelamento.';
+  end if;
+  if exists (select 1 from evento_escala where evento_id = p_evento_id and ativo)
+     or exists (select 1 from reservas_veiculo where evento_id = p_evento_id and ativo) then
+    raise exception 'Tire a equipe e o veículo do evento antes de excluir, ou use o cancelamento.';
+  end if;
+
+  -- Avisos de saída ou cancelamento ainda precisam chegar; o texto já está guardado neles
+  update notificacoes set evento_id = null
+   where evento_id = p_evento_id and tipo in ('removido', 'cancelado') and mensagem is not null;
+  delete from notificacoes where evento_id = p_evento_id;
+
+  delete from substituicoes where escala_id in (select id from evento_escala where evento_id = p_evento_id);
+  delete from evento_escala where evento_id = p_evento_id;
+  delete from reservas_veiculo where evento_id = p_evento_id;
+  delete from evento_remarcacoes where evento_id = p_evento_id;
+  delete from pagamentos_profissionais where evento_id = p_evento_id;
+  delete from evento_financeiro where evento_id = p_evento_id;
+
+  insert into historico (tabela, registro_id, evento_id, acao, antes, depois)
+  values ('eventos', p_evento_id, p_evento_id, 'DELETE', to_jsonb(v_evento), to_jsonb(v_evento));
+
+  delete from eventos where id = p_evento_id;
+end;
+$$;
+revoke execute on function excluir_evento(uuid) from public, anon;
+grant execute on function excluir_evento(uuid) to authenticated;
 
 -- >>>>> seed.sql
 

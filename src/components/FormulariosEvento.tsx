@@ -10,8 +10,8 @@ import { FormContratante, FormLocal } from './FormulariosCadastro';
 import { useEstado } from '../lib/estado';
 import { disponibilidadeNoEvento } from './DisponibilidadeSemanal';
 import { cancelarEvento, escalar, remarcarEvento, salvarEvento, tirarDaEscala, vazioParaNulo } from '../lib/acoes';
-import { deCampos, diaCurto, hora, moeda, paraCampos } from '../lib/formato';
-import { profissionalDisponivel, ROTULO_FUNCAO } from '../lib/consultas';
+import { deCampos, diaCurto, hora, lerValor, moeda, paraCampos } from '../lib/formato';
+import { profissionalDisponivel, ROTULO_FUNCAO, eventoRepetido } from '../lib/consultas';
 import type { BaseDados, Evento, FuncaoEscala, SituacaoEvento } from '../lib/tipos';
 
 const antes = (a: string, b: string) => new Date(a) < new Date(b);
@@ -53,6 +53,8 @@ export function FormEvento({ item, onFechar }: { item?: Evento; onFechar: () => 
   const [orientacoes, setOrientacoes] = useState(item?.orientacoes ?? '');
   const [valor, setValor] = useState(valorAtual?.toString() ?? '');
   const [novoContratante, setNovoContratante] = useState(false);
+  // O mesmo id em todas as tentativas desta janela: salvar de novo não duplica o evento
+  const [novoId] = useState(() => crypto.randomUUID());
 
   // Ao cadastrar um contratante por aqui, ele já fica escolhido
   const idsAntes = useRef<Set<string> | null>(null);
@@ -95,7 +97,7 @@ export function FormEvento({ item, onFechar }: { item?: Evento; onFechar: () => 
         inicio: deCampos(data, horaInicio), fim: deCampos(data, horaFim), situacao,
         tem_maquiagem: maquiagem, maquiagem_pessoas: maquiagem ? Number(pessoas) || 0 : 0,
         orientacoes: vazioParaNulo(orientacoes),
-      }, permissoes.gestao && valor !== '' ? Number(valor.replace(',', '.')) : null);
+      }, permissoes.gestao ? lerValor(valor) : null, novoId);
     }, item ? 'Evento atualizado.' : 'Evento criado. Agora monte a equipe.');
     if (ok === true && !item && criado) navegar(`/eventos/${criado}`);
     return ok;
@@ -109,6 +111,9 @@ export function FormEvento({ item, onFechar }: { item?: Evento; onFechar: () => 
         validar={() => (!titulo.trim() ? 'Informe o nome do evento.'
           : !contratante ? 'Escolha o contratante.'
           : !local ? 'Escolha o local.'
+          : permissoes.gestao && valor.trim() && !((lerValor(valor) ?? -1) >= 0) ? 'Valor contratado inválido. Digite só o número, como 1800 ou 1.800,00.'
+          : !item && data && horaInicio && eventoRepetido(db, contratante, deCampos(data, horaInicio), novoId)
+            ? `Este cliente já tem um evento nesse dia e horário: "${eventoRepetido(db, contratante, deCampos(data, horaInicio), novoId)!.titulo}". Abra o que já existe.`
           : item && situacao === 'realizado' && item.situacao !== 'realizado'
             && !db.videos_eventos.some((video) => video.evento_id === item.id)
             ? 'Anexe o vídeo deste evento antes de marcá-lo como realizado.'

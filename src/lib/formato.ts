@@ -132,7 +132,8 @@ export function linkSeguro(url: string | null | undefined): string | undefined {
 export function lerValor(texto: string): number | null {
   let s = texto.replace(/[R$\s]/g, '');
   if (!s) return null;
-  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  // Com vírgula, o ponto é de milhar; sem vírgula, também é quando separa grupos de três (1.800, 1.250.000)
+  if (s.includes(',') || /^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
