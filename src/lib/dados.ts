@@ -27,6 +27,34 @@ interface LinhaHistorico {
   em: string;
 }
 
+/** O Supabase corta cada resposta (1.000 linhas por padrão) sem avisar */
+const BLOCO = 1000;
+
+/** Colunas que não se repetem, para os blocos não pularem nem duplicarem linhas */
+const CHAVES: Partial<Record<(typeof TABELAS)[number], string[]>> = {
+  profissional_personagens: ['profissional_id', 'personagem_id'],
+  disponibilidade_semanal: ['profissional_id', 'semana_inicio', 'dia'],
+  notificacao_preferencias: ['usuario_id', 'tipo'],
+  evento_financeiro: ['evento_id'],
+  profissionais_notas: ['profissional_id'],
+  contratantes_notas: ['contratante_id'],
+};
+
+/** Uma busca só, como sempre; se vier cheia, busca tudo de novo em blocos ordenados */
+async function buscarTabela(cliente: SupabaseClient, tabela: (typeof TABELAS)[number]) {
+  const primeira = await cliente.from(tabela).select('*');
+  if (primeira.error || (primeira.data?.length ?? 0) < BLOCO) return primeira;
+  const linhas: unknown[] = [];
+  for (let de = 0; ; de += BLOCO) {
+    let consulta = cliente.from(tabela).select('*');
+    for (const coluna of CHAVES[tabela] ?? ['id']) consulta = consulta.order(coluna);
+    const bloco = await consulta.range(de, de + BLOCO - 1);
+    if (bloco.error) return bloco;
+    linhas.push(...bloco.data);
+    if (bloco.data.length < BLOCO) return { ...bloco, data: linhas };
+  }
+}
+
 export async function carregarBase(cliente: SupabaseClient): Promise<BaseDados> {
   const [configuracoes, historico, trocasParaMim, disponiveis, recorrentes, ...tabelas] = await Promise.all([
     cliente.from('configuracoes').select('chave, valor'),
@@ -34,7 +62,7 @@ export async function carregarBase(cliente: SupabaseClient): Promise<BaseDados> 
     cliente.rpc('trocas_para_mim'),
     cliente.rpc('profissionais_disponiveis'),
     cliente.from('despesas_recorrentes').select('*'),
-    ...TABELAS.map((t) => cliente.from(t).select('*')),
+    ...TABELAS.map((t) => buscarTabela(cliente, t)),
   ]);
 
   // Os pedidos de troca para o substituto são um extra: se a função ainda não existir no banco, a tela segue sem eles

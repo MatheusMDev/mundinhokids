@@ -1,16 +1,17 @@
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Layout } from '../components/Layout';
 import { useState } from 'react';
 import { Icone } from '../components/Icone';
 import { FormCancelar, FormEscala, FormEvento, FormRemarcar, FormTirarDaEscala } from '../components/FormulariosEvento';
 import { Dialogo } from '../components/Formulario';
+import { Confirmacao } from '../components/Confirmacao';
 import { FormConferencia, ROTULO_CONDICAO } from '../components/FormularioConferencia';
 import { VideoEvento } from '../components/VideoEvento';
 import { ObservacoesArtistaEvento } from '../components/ObservacoesArtistaEvento';
 import { BotaoDesistir, FormPedirTroca, prazoDaTroca } from '../components/Trocas';
 import { CartaoDespesas, CartaoFinanceiro, CartaoMeuValor, CartaoTransporte } from '../components/CartoesEvento';
 import { producaoDoEvento, tipoDoPainel, useEstado } from '../lib/estado';
-import { adicionarOrientacaoEvento, marcarRealizado } from '../lib/acoes';
+import { adicionarOrientacaoEvento, excluirEvento, marcarRealizado } from '../lib/acoes';
 import { dataLonga, diaCurto, hora, iniciais, linkSeguro, quando } from '../lib/formato';
 import {
   avisosDoEvento, conferenciaDoEvento, contratanteDe, descricaoMaquiagem, equipeDoEvento, eventoPorId,
@@ -47,6 +48,8 @@ export function DetalheEvento() {
     : origem?.startsWith('/fantasias') ? 'Voltar às fantasias'
     : tipoDoPainel(permissoes, papeis) === 'agenda' ? 'Voltar à minha agenda' : 'Voltar ao calendário';
   const [janela, setJanela] = useState<Janela | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
+  const navegar = useNavigate();
   const [novaOrientacao, setNovaOrientacao] = useState('');
   const evento = eventoPorId(db, id);
 
@@ -358,10 +361,11 @@ export function DetalheEvento() {
             )}
           </section>
 
-          {podeEscalar && (
+          {(podeEscalar || (permissoes.gestao && evento.situacao !== 'realizado')) && (
             <section className="cartao">
               <h2>Mudanças no evento</h2>
               <div className="acoes-coluna">
+                {podeEscalar && <>
                 {terminou && !cancelado && evento.situacao !== 'realizado' && (
                   <button type="button" className="botao" disabled={!temVideo} title={!temVideo ? 'Anexe o vídeo do evento para poder concluí-lo.' : undefined} onClick={() => void executar(() => marcarRealizado(cliente, evento.id), 'Evento marcado como realizado.').then((r) => { if (r !== true) avisar(r); })}>
                     <Icone nome="concluido" tamanho={16} /> {temVideo ? 'Marcar como realizado' : 'Anexe o vídeo para concluir'}
@@ -375,12 +379,33 @@ export function DetalheEvento() {
                     <Icone nome="cancelar" tamanho={16} /> Cancelar evento
                   </button>
                 )}
+                </>}
+                {permissoes.gestao && (
+                  <button type="button" className="botao texto-perigo" onClick={() => setExcluindo(true)}>
+                    <Icone nome="lixeira" tamanho={16} /> Excluir evento
+                  </button>
+                )}
               </div>
             </section>
           )}
         </div>
       </div>
 
+      {excluindo && (
+        <Confirmacao
+          titulo="Excluir este evento?"
+          texto={`"${evento.titulo}" será apagado de vez. Use só para cadastro errado ou duplicado; para uma festa que não vai acontecer, use Cancelar.`}
+          textoConfirmar="Excluir evento"
+          onCancelar={() => setExcluindo(false)}
+          onConfirmar={() => {
+            setExcluindo(false);
+            void executar(async () => {
+              await excluirEvento(cliente, evento.id);
+              navegar('/eventos', { replace: true });
+            }, 'Evento excluído.').then((r) => { if (r !== true) avisar(r); });
+          }}
+        />
+      )}
       {janela?.tipo === 'editar' && <FormEvento item={evento} onFechar={fechar} />}
       {janela?.tipo === 'escalar' && <FormEscala evento={evento} onFechar={fechar} />}
       {janela?.tipo === 'remarcar' && <FormRemarcar evento={evento} onFechar={fechar} />}

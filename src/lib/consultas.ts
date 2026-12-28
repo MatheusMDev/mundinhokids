@@ -27,6 +27,18 @@ const porId = <T extends { id: string }>(lista: T[], id: string | null) =>
   id ? lista.find((x) => x.id === id) : undefined;
 
 export const eventoPorId = (db: BaseDados, id: string) => porId(db.eventos, id);
+
+/** Telefone só com os números, sem o 55 do país */
+const digitos = (telefone: string | null | undefined) => (telefone ?? '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+
+/** Evento não cancelado no mesmo dia e horário, do mesmo contratante ou de outro com o mesmo telefone */
+export function eventoRepetido(db: BaseDados, contratanteId: string, inicio: string, ignorarId: string) {
+  const telefone = digitos(porId(db.contratantes, contratanteId)?.telefone);
+  return db.eventos.find((e) => e.id !== ignorarId && e.situacao !== 'cancelado'
+    && Date.parse(e.inicio) === Date.parse(inicio)
+    && (e.contratante_id === contratanteId
+      || (telefone !== '' && digitos(porId(db.contratantes, e.contratante_id)?.telefone) === telefone)));
+}
 export const localDe = (db: BaseDados, e: Evento) => porId(db.locais, e.local_id);
 export const contratanteDe = (db: BaseDados, e: Evento) => porId(db.contratantes, e.contratante_id);
 

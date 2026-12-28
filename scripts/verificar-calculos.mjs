@@ -204,10 +204,27 @@ teste('"Hoje" e "Ontem" seguem a virada do dia em São Paulo', () => {
   assert.equal(c.quando('2026-11-11T02:00:00Z', HOJE), 'Ontem, 23h');
   assert.equal(c.quando('2026-10-12T19:02:00Z', HOJE), '12 out, 16h02');
 });
+teste('não deixa criar o mesmo evento duas vezes para o mesmo cliente', () => {
+  const db = {
+    contratantes: [{ id: 'a', telefone: '(11) 98888-7777' }, { id: 'b', telefone: '+55 11 98888-7777' }, { id: 'c', telefone: null }],
+    eventos: [{ id: 'e1', contratante_id: 'a', inicio: '2027-01-09T13:00:00-03:00', situacao: 'confirmado' }],
+  };
+  const repetido = (cliente, inicio, ignorar = 'novo') => c.eventoRepetido(db, cliente, inicio, ignorar)?.id ?? null;
+  assert.equal(repetido('a', '2027-01-09T16:00:00Z'), 'e1');
+  assert.equal(repetido('b', '2027-01-09T13:00:00-03:00'), 'e1');
+  assert.equal(repetido('c', '2027-01-09T13:00:00-03:00'), null);
+  assert.equal(repetido('a', '2027-01-09T17:00:00-03:00'), null);
+  assert.equal(repetido('a', '2027-01-09T13:00:00-03:00', 'e1'), null);
+  db.eventos[0].situacao = 'cancelado';
+  assert.equal(repetido('a', '2027-01-09T13:00:00-03:00'), null);
+});
 teste('valores digitados viram número', () => {
   assert.equal(c.lerValor('1.200,50'), 1200.5);
   assert.equal(c.lerValor('R$ 45'), 45);
   assert.equal(c.lerValor('45.5'), 45.5);
+  assert.equal(c.lerValor('1.800'), 1800);
+  assert.equal(c.lerValor('R$ 1.250.000'), 1250000);
+  assert.equal(c.lerValor('0.500'), 0.5);
   assert.equal(c.lerValor(''), null);
   assert.equal(c.lerValor('abc'), null);
 });

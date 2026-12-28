@@ -36,6 +36,8 @@ const MIGRACOES = [
   'migrations/20261223000001_despesas_recorrentes.sql',
   'migrations/20261223000002_excluir_despesa.sql',
   'migrations/20261223000003_excluir_recorrente.sql',
+  'migrations/20261228000001_excluir_evento.sql',
+  'migrations/20261228000002_registros_app.sql',
 ];
 
 const pasta = (arquivo) => fileURLToPath(new URL(`../${arquivo}`, import.meta.url));
@@ -796,6 +798,52 @@ await teste('só a gestão exclui despesa, e o mês excluído de uma recorrente 
     const apagadas = (await tx.query('delete from despesas where recorrente_id is not null returning id')).rows.length;
     const recriadas = await qtd(tx, 'select gerar_despesas_recorrentes() as n');
     if (porAssistente !== 0 || apagadas !== 1 || recriadas !== 0) throw new Error(`assistente ${porAssistente}, apagadas ${apagadas}, recriadas ${recriadas}`);
+    await tx.rollback();
+  }).catch((e) => { if (!e.message.includes('rollback')) throw e; });
+});
+
+await teste('só a gestão exclui evento, e só o que não tem equipe nem dinheiro', async () => {
+  const COPIA = '60000000-0000-0000-0000-0000000000ee';
+  await db.transaction(async (tx) => {
+    await tx.exec(`set local role authenticated; set local app.uid = '${LOGIN.gerente}'`);
+    await tx.exec(`insert into contratantes (id, nome) values ('40000000-0000-0000-0000-0000000000ee', 'Cliente de teste')`);
+    await tx.exec(`insert into locais (id, nome) values ('50000000-0000-0000-0000-0000000000ee', 'Local de teste')`);
+    await tx.exec(`insert into eventos (id, titulo, contratante_id, local_id, inicio, fim)
+      values ('${COPIA}', 'Cópia', '40000000-0000-0000-0000-0000000000ee', '50000000-0000-0000-0000-0000000000ee',
+              '2030-03-01 15:00-03', '2030-03-01 18:00-03')`);
+    await tx.exec(`insert into evento_financeiro (evento_id, valor_contratado) values ('${COPIA}', 100)`);
+    const tentar = async (login, id) => {
+      await tx.exec(`set local app.uid = '${login}'; savepoint s`);
+      try { await tx.exec(`select excluir_evento('${id}')`); return 'excluiu'; }
+      catch (e) { await tx.exec('rollback to savepoint s'); return e.message; }
+    };
+    const assistente = await tentar(LOGIN.assistente, COPIA);
+    const COM_EQUIPE = (await tx.query(`select evento_id as id from evento_escala where ativo and evento_id not in
+      (select evento_id from recebimentos union select evento_id from despesas where evento_id is not null) limit 1`)).rows[0]?.id;
+    const comEquipe = await tentar(LOGIN.gerente, COM_EQUIPE);
+    await tx.exec(`set local app.uid = '${LOGIN.gerente}'`);
+    await tx.exec(`insert into recebimentos (evento_id, valor) values ('${COPIA}', 50)`);
+    const comDinheiro = await tentar(LOGIN.gerente, COPIA);
+    await tx.exec(`reset role; delete from recebimentos where evento_id = '${COPIA}'; set local role authenticated`);
+    const limpa = await tentar(LOGIN.gerente, COPIA);
+    const restou = await qtd(tx, `select (select count(*) from eventos where id = '${COPIA}')
+      + (select count(*) from evento_financeiro where evento_id = '${COPIA}') as n`);
+    if (!assistente.includes('Só a Direção') || !comEquipe.includes('Tire a equipe') || !comDinheiro.includes('dinheiro')
+      || limpa !== 'excluiu' || restou !== 0) throw new Error([assistente, comEquipe, comDinheiro, limpa, restou].join(' | '));
+    await tx.rollback();
+  }).catch((e) => { if (!e.message.includes('rollback')) throw e; });
+});
+
+await teste('o app grava registros, mas ninguém lê pela tabela', async () => {
+  await db.transaction(async (tx) => {
+    await tx.exec(`set local role authenticated; set local app.uid = '${LOGIN.assistente}'`);
+    await tx.exec(`select registrar_app('abriu', '{"como":"reload"}', 'Teste')`);
+    await tx.exec('savepoint s');
+    let leu = true;
+    try { await tx.query('select * from registros_app'); } catch { leu = false; await tx.exec('rollback to savepoint s'); }
+    await tx.exec('reset role');
+    const gravados = await qtd(tx, `select count(*) as n from registros_app where usuario_id = '${LOGIN.assistente}'`);
+    if (leu || gravados !== 1) throw new Error(`leu ${leu}, gravados ${gravados}`);
     await tx.rollback();
   }).catch((e) => { if (!e.message.includes('rollback')) throw e; });
 });

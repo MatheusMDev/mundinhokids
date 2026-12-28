@@ -1,6 +1,7 @@
 // Janela de formulário (diálogo nativo: o foco fica dentro) e campos.
 // Clicar fora não fecha; Esc, ✕ e Voltar confirmam antes de descartar o que foi preenchido.
 
+import { marcarFormulario } from '../lib/registros';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { diasDoMes, mesSeguinte, type Mes } from './Calendario';
 import { Icone } from './Icone';
@@ -47,6 +48,12 @@ export function Dialogo({ titulo, className, onFechar, onSalvar, textoSalvar = '
     window.addEventListener('beforeunload', avisar);
     return () => window.removeEventListener('beforeunload', avisar);
   }, [alterado]);
+
+  // Se a página morrer com a janela aberta, o registro de abertura conta
+  useEffect(() => {
+    marcarFormulario(true);
+    return () => marcarFormulario(false);
+  }, []);
 
   useEffect(() => {
     const dialogo = ref.current;
